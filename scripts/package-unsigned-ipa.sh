@@ -80,14 +80,11 @@ cp -R "$APP_PATH" "$STAGE/Payload/"
 
 IPA_PATH="$OUT_DIR/$IPA_NAME"
 rm -f "$IPA_PATH"
+# AltStore requires Payload/<App>.app at the zip root. Prefer zip(1): ditto -c -k on a
+# directory named Payload can emit OpenVision.app/ without the Payload/ wrapper.
 (
   cd "$STAGE"
-  if command -v ditto >/dev/null 2>&1; then
-    # ditto --keepParent would nest Payload/Payload; zip Payload contents as Payload/
-    ditto -c -k --sequesterRsrc Payload "$IPA_PATH"
-  else
-    zip -qry "$IPA_PATH" Payload
-  fi
+  zip -qry "$IPA_PATH" Payload
 )
 
 echo "==> IPA written: $IPA_PATH"
