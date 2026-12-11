@@ -7,14 +7,18 @@ DEVELOPMENT_TEAM = YOUR_TEAM_ID
 // Bundle identifier for the app
 PRODUCT_BUNDLE_IDENTIFIER = com.yourcompany.openvision
 
-// Meta App ID from https://developer.meta.com
-// Required for glasses registration
-META_APP_ID = YOUR_META_APP_ID
+// Meta App ID from https://wearables.developer.meta.com
+// Production: real App ID from Wearables Developer Center.
+// Developer Mode (Meta AI app): Meta DAT treats empty / 0 / unexpanded $(META_APP_ID)
+// as "no app ID" and skips attestation. CI AltStore builds use META_APP_ID=0
+// (see Config.xcconfig.ci). Glasses still require Meta AI Developer Mode on-device.
+META_APP_ID = 0
 
-// Client Token from Meta Developer Console (FULL FORMAT REQUIRED)
+// Client Token from Meta Developer Console (FULL FORMAT REQUIRED for production)
 // Format: AR|YOUR_META_APP_ID|YOUR_CLIENT_TOKEN
 // Example: AR|1234567890|abcdef123456
-CLIENT_TOKEN = AR|YOUR_META_APP_ID|YOUR_CLIENT_TOKEN
+// Developer Mode: placeholder is acceptable for attestation skip; production needs the real token.
+CLIENT_TOKEN = AR|0|developer-mode
 
 // URL scheme for Meta AI app callback
 // Must match bundle identifier (replace dots with hyphens if needed)

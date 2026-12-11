@@ -1,0 +1,20 @@
+// OpenVision CI / AltStore unsigned build configuration
+// Used by GitHub Actions only. No Apple Team ID, no ChatGPT/OpenAI secrets.
+// Real Apple signing happens later on the device via AltStore Classic.
+
+// Leave empty: unsigned CI build; AltStore will re-sign with the user's Apple ID.
+DEVELOPMENT_TEAM =
+
+// Unique-enough default for sideload; change after install if you collide with another build.
+PRODUCT_BUNDLE_IDENTIFIER = com.openvision.altstore
+
+// Meta Wearables DAT — Developer Mode (Meta AI app): MetaAppID empty / 0 / unexpanded
+// placeholder all skip attestation. Documented by Meta DAT getting-started skill.
+// Requires Developer Mode enabled in the Meta AI companion app on the iPhone.
+META_APP_ID = 0
+
+// Not required for Developer Mode attestation skip; keep a non-secret placeholder shape.
+CLIENT_TOKEN = AR|0|developer-mode
+
+// Must match CFBundleURLTypes / MWDAT.AppLinkURLScheme
+APP_LINK_URL_SCHEME = openvision
