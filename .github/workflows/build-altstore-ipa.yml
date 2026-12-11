@@ -47,7 +47,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Show runner / toolchain
         run: |
@@ -84,7 +84,7 @@ jobs:
           test -f OpenVision.xcodeproj/project.pbxproj
 
       - name: Cache Swift packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .spm
           key: spm-altstore-${{ runner.os }}-${{ hashFiles('project.yml', 'OpenVision.xcodeproj/project.pbxproj') }}
@@ -131,7 +131,7 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :MWDAT:MetaAppID' "$STAGE/Payload/OpenVision.app/Info.plist" || true
 
       - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: OpenVision-unsigned-arm64
           path: |
@@ -162,7 +162,7 @@ jobs:
 
       - name: Upload build logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: xcodebuild-logs-altstore
           path: |
