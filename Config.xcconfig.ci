@@ -1,5 +1,5 @@
 // OpenVision CI / AltStore unsigned build configuration
-// Used by GitHub Actions only. No Apple Team ID, no ChatGPT/OpenAI secrets.
+// Used by GitHub Actions only. No Apple Team ID and no API secrets in this file.
 // Real Apple signing happens later on the device via AltStore Classic.
 
 // Leave empty: unsigned CI build; AltStore will re-sign with the user's Apple ID.
