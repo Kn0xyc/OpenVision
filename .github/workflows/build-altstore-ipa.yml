@@ -1,0 +1,171 @@
+name: Build AltStore IPA (unsigned arm64)
+
+# Produces an unsigned ARM64 .ipa for AltStore Classic sideloading.
+# No Apple ID, no ChatGPT/OpenAI secrets, no Meta production credentials.
+# Meta DAT Developer Mode uses META_APP_ID=0 (attestation skipped).
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - cursor/altstore-ipa-xcode27-8b8a
+    paths:
+      - ".github/workflows/build-altstore-ipa.yml"
+      - "scripts/package-unsigned-ipa.sh"
+      - "Config.xcconfig.ci"
+      - "project.yml"
+      - "OpenVision/**"
+      - "Vendor/**"
+      - "OpenVision.xcodeproj/**"
+  pull_request:
+    paths:
+      - ".github/workflows/build-altstore-ipa.yml"
+      - "scripts/package-unsigned-ipa.sh"
+      - "Config.xcconfig.ci"
+      - "project.yml"
+      - "OpenVision/**"
+      - "Vendor/**"
+
+concurrency:
+  group: altstore-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # xcode-27 image ships Xcode 27.x; pin deliberately so an image bump can't silently change SDKs.
+  # See: https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md
+  DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+
+jobs:
+  build-ipa:
+    name: Unsigned arm64 IPA (xcode-27)
+    runs-on: xcode-27
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show runner / toolchain
+        run: |
+          set -euxo pipefail
+          echo "runner=$(uname -a)"
+          ls /Applications | grep -i xcode || true
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcodebuild -showsdks | grep -i iphone || true
+
+      - name: Install XcodeGen
+        run: |
+          set -euxo pipefail
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Provide CI config (no secrets)
+        run: |
+          set -euxo pipefail
+          cp Config.xcconfig.ci Config.xcconfig
+          cp OpenVision/Config/Config.swift.example OpenVision/Config/Config.swift
+          # Harden: refuse if someone accidentally committed real secrets into the CI config template
+          if grep -Eiq 'sk-|AIza|chatgpt|OPENAI_API_KEY|xai-|ghp_|github_pat_' Config.xcconfig OpenVision/Config/Config.swift; then
+            echo "Refusing to build: Config looks like it contains API/secret material."
+            exit 1
+          fi
+          echo "--- Config.xcconfig (CI) ---"
+          cat Config.xcconfig
+
+      - name: Generate Xcode project
+        run: |
+          set -euxo pipefail
+          xcodegen generate
+          test -f OpenVision.xcodeproj/project.pbxproj
+
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: .spm
+          key: spm-altstore-${{ runner.os }}-${{ hashFiles('project.yml', 'OpenVision.xcodeproj/project.pbxproj') }}
+          restore-keys: |
+            spm-altstore-${{ runner.os }}-
+
+      - name: Ensure Metal Toolchain
+        run: |
+          set -euxo pipefail
+          if ! xcrun --find metal >/dev/null 2>&1; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          xcrun --find metal
+
+      - name: Build + package unsigned IPA
+        run: |
+          set -euxo pipefail
+          chmod +x scripts/package-unsigned-ipa.sh
+          scripts/package-unsigned-ipa.sh
+
+      - name: Verify IPA integrity
+        id: verify
+        run: |
+          set -euxo pipefail
+          IPA=dist/OpenVision-unsigned-arm64.ipa
+          test -f "$IPA"
+          SIZE=$(stat -f%z "$IPA")
+          SHA=$(shasum -a 256 "$IPA" | awk '{print $1}')
+          echo "size_bytes=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "IPA size=$SIZE sha256=$SHA"
+          # Unpack and confirm arm64 Mach-O
+          STAGE=$(mktemp -d)
+          unzip -q "$IPA" -d "$STAGE"
+          BIN="$STAGE/Payload/OpenVision.app/OpenVision"
+          test -f "$BIN"
+          file "$BIN"
+          lipo -info "$BIN"
+          lipo -info "$BIN" | grep -q arm64
+          # Entitlement presence in the UNSIGNED app (AltStore re-sign may drop it)
+          codesign -d --entitlements :- "$STAGE/Payload/OpenVision.app" 2>/dev/null || true
+          plutil -p "$STAGE/Payload/OpenVision.app/Info.plist" | head -40
+          # Confirm META_APP_ID baked as 0 when expanded into Info.plist (build setting substitution)
+          /usr/libexec/PlistBuddy -c 'Print :MWDAT:MetaAppID' "$STAGE/Payload/OpenVision.app/Info.plist" || true
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenVision-unsigned-arm64
+          path: |
+            dist/OpenVision-unsigned-arm64.ipa
+            dist/OpenVision-unsigned-arm64.ipa.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## OpenVision AltStore IPA"
+            echo ""
+            echo "- Runner: \`xcode-27\`"
+            echo "- Signing: **unsigned** (AltStore Classic re-signs on the PC/iPhone)"
+            echo "- Meta DAT: \`META_APP_ID=0\` (Developer Mode; attestation skipped)"
+            echo "- Secrets in Actions: **none** (no Apple ID, no ChatGPT/OpenAI keys)"
+            echo "- IPA sha256: \`${{ steps.verify.outputs.sha256 }}\`"
+            echo "- IPA size: \`${{ steps.verify.outputs.size_bytes }}\` bytes"
+            echo ""
+            echo "### Limitations (read before installing)"
+            echo "- Free Apple ID / AltStore typically **does not** honor \`com.apple.developer.kernel.increased-memory-limit\`."
+            echo "- Large on-device MLX models may be jetsam-killed; prefer cloud backends (ChatGPT Plus sign-in **in-app**) or smaller local models."
+            echo "- Meta Explorer / glasses hardware compatibility is **NOT claimed** until tested on your device."
+            echo "- Meta DAT remains gated by Meta AI Developer Mode + glasses firmware versions for SDK 0.9.0."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-logs-altstore
+          path: |
+            DerivedData/Logs/Build/*.xcactivitylog
+            DerivedData/Logs/**/*.log
+          if-no-files-found: ignore
