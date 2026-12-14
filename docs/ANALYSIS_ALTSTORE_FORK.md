@@ -7,7 +7,7 @@ Generated for the Windows-only + iPhone + Meta Explorer + ChatGPT Plus setup.
 | Item | Value |
 |------|-------|
 | Source | https://github.com/rayl15/OpenVision |
-| App version (project.yml) | 2.14.0 (build 15) |
+| App version (project.yml) | 2.15.0 (rebased on upstream v2.15.0) |
 | iOS deployment | 18.0+ |
 | Meta DAT pin | **exactVersion 0.9.0** (`meta-wearables-dat-ios`) |
 | Existing CI | `.github/workflows/ci.yml` — `macos-26`, `DEVELOPER_DIR=Xcode_26.6`, unsigned `build-for-testing`, **no IPA artifact** |
