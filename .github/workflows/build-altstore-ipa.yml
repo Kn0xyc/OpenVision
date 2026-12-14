@@ -10,6 +10,7 @@ on:
     branches:
       - main
       - cursor/altstore-ipa-xcode27-8b8a
+      - cursor/altstore-ipa-v215-8b8a
     paths:
       - ".github/workflows/build-altstore-ipa.yml"
       - "scripts/package-unsigned-ipa.sh"
@@ -31,19 +32,29 @@ concurrency:
   group: altstore-ipa-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  # xcode-27 image ships Xcode 27.x; pin deliberately so an image bump can't silently change SDKs.
-  # See: https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md
-  DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
-
 jobs:
+  # Prefer xcode-27 when GitHub has capacity; fall back to macos-26 (same image upstream CI uses
+  # for OpenVision 2.15.0) so a saturated xcode-27 queue cannot block the IPA.
   build-ipa:
-    name: Unsigned arm64 IPA (xcode-27)
-    runs-on: xcode-27
+    name: Unsigned arm64 IPA (${{ matrix.label }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     permissions:
       contents: read
       actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: xcode-27
+            runner: xcode-27
+            developer_dir: /Applications/Xcode_27.1.app/Contents/Developer
+          - label: macos-26
+            runner: macos-26
+            developer_dir: /Applications/Xcode_26.6.app/Contents/Developer
+
+    env:
+      DEVELOPER_DIR: ${{ matrix.developer_dir }}
 
     steps:
       - name: Checkout
@@ -52,8 +63,10 @@ jobs:
       - name: Show runner / toolchain
         run: |
           set -euxo pipefail
+          echo "runner_label=${{ matrix.label }}"
           echo "runner=$(uname -a)"
           ls /Applications | grep -i xcode || true
+          test -d "$DEVELOPER_DIR" || { echo "missing DEVELOPER_DIR=$DEVELOPER_DIR"; ls /Applications; exit 1; }
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           xcodebuild -showsdks | grep -i iphone || true
@@ -87,9 +100,10 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .spm
-          key: spm-altstore-${{ runner.os }}-${{ hashFiles('project.yml', 'OpenVision.xcodeproj/project.pbxproj') }}
+          key: spm-altstore-${{ matrix.label }}-${{ hashFiles('project.yml', 'OpenVision.xcodeproj/project.pbxproj') }}
           restore-keys: |
-            spm-altstore-${{ runner.os }}-
+            spm-altstore-${{ matrix.label }}-
+            spm-altstore-
 
       - name: Ensure Metal Toolchain
         run: |
@@ -133,7 +147,7 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v7
         with:
-          name: OpenVision-unsigned-arm64
+          name: OpenVision-unsigned-arm64-${{ matrix.label }}
           path: |
             dist/OpenVision-unsigned-arm64.ipa
             dist/OpenVision-unsigned-arm64.ipa.sha256
@@ -144,9 +158,10 @@ jobs:
         if: always()
         run: |
           {
-            echo "## OpenVision AltStore IPA"
+            echo "## OpenVision AltStore IPA (${{ matrix.label }})"
             echo ""
-            echo "- Runner: \`xcode-27\`"
+            echo "- Runner: \`${{ matrix.label }}\` (\`${{ matrix.runner }}\`)"
+            echo "- App version target: OpenVision **2.15.0**"
             echo "- Signing: **unsigned** (AltStore Classic re-signs on the PC/iPhone)"
             echo "- Meta DAT: \`META_APP_ID=0\` (Developer Mode; attestation skipped)"
             echo "- Secrets in Actions: **none** (no Apple ID, no ChatGPT/OpenAI keys)"
@@ -164,7 +179,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: xcodebuild-logs-altstore
+          name: xcodebuild-logs-altstore-${{ matrix.label }}
           path: |
             DerivedData/Logs/Build/*.xcactivitylog
             DerivedData/Logs/**/*.log
