@@ -19,6 +19,7 @@ on:
     branches:
       - main
       - codex/openvision-edith-fr
+      - codex/edith-v3
       - cursor/altstore-ipa-xcode27-8b8a
       - cursor/altstore-ipa-v215-8b8a
     paths:
@@ -45,13 +46,13 @@ concurrency:
 jobs:
   build-ipa:
     name: Unsigned arm64 IPA
-    runs-on: ${{ github.event.inputs.runner || (github.ref == 'refs/heads/codex/openvision-edith-fr' && 'macos-26') || 'xcode-27' }}
+    runs-on: ${{ github.event.inputs.runner || ((github.ref == 'refs/heads/codex/edith-v3' || github.ref == 'refs/heads/codex/openvision-edith-fr') && 'macos-26') || 'xcode-27' }}
     timeout-minutes: 120
     permissions:
       contents: read
       actions: read
     env:
-      DEVELOPER_DIR: ${{ (github.event.inputs.runner || (github.ref == 'refs/heads/codex/openvision-edith-fr' && 'macos-26') || 'xcode-27') == 'macos-26' && '/Applications/Xcode_26.6.app/Contents/Developer' || '/Applications/Xcode_27.1.app/Contents/Developer' }}
+      DEVELOPER_DIR: ${{ (github.event.inputs.runner || ((github.ref == 'refs/heads/codex/edith-v3' || github.ref == 'refs/heads/codex/openvision-edith-fr') && 'macos-26') || 'xcode-27') == 'macos-26' && '/Applications/Xcode_26.6.app/Contents/Developer' || '/Applications/Xcode_27.1.app/Contents/Developer' }}
 
     steps:
       - name: Checkout
@@ -152,8 +153,8 @@ jobs:
           {
             echo "## OpenVision AltStore IPA"
             echo ""
-            echo "- App version: **2.15.0**"
-            echo "- Runner: \`${{ github.event.inputs.runner || (github.ref == 'refs/heads/codex/openvision-edith-fr' && 'macos-26') || 'xcode-27' }}\`"
+            echo "- App version: **3.0.0**"
+            echo "- Runner: \`${{ github.event.inputs.runner || ((github.ref == 'refs/heads/codex/edith-v3' || github.ref == 'refs/heads/codex/openvision-edith-fr') && 'macos-26') || 'xcode-27' }}\`"
             echo "- Signing: **unsigned** (AltStore Classic re-signs on the PC/iPhone)"
             echo "- Meta DAT: \`META_APP_ID=0\` (Developer Mode; attestation skipped)"
             echo "- Secrets in Actions: **none** (no Apple ID, no ChatGPT/OpenAI keys)"

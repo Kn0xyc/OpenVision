@@ -1,0 +1,34 @@
+name: Édith · relais Linux
+on:
+  push:
+    branches: [codex/edith-v3]
+    paths: ["server/edith-relay/**", ".github/workflows/edith-relay.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server/edith-relay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Tester et construire le relais
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go test -race ./...
+          bash -n upgrade.sh
+          CGO_ENABLED=0 GOARCH=amd64 go build -trimpath -o edith-relay .
+          sha256sum edith-relay > edith-relay.sha256
+          tar czf edith-relay-linux-amd64.tar.gz edith-relay edith-relay.sha256 upgrade.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Edith-relais-linux
+          path: server/edith-relay/edith-relay-linux-amd64.tar.gz
+          if-no-files-found: error

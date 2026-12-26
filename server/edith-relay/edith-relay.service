@@ -1,0 +1,30 @@
+[Unit]
+Description=Edith - relais Hermes local
+After=network.target docker.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+ExecStart=/usr/local/lib/edith-relay/edith-relay
+LoadCredential=mobile:/etc/edith-relay/mobile
+LoadCredential=upstream:/etc/edith-relay/upstream
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+MemoryMax=192M
+LimitCORE=0
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

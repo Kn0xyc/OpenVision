@@ -7,6 +7,8 @@ import CoreMedia
 import OSLog
 import MWDATCore
 import MWDATCamera
+import MWDATMotion
+import MWDATInputs
 
 /// Manages Meta Ray-Ban glasses registration, connection, and camera streaming
 @MainActor
@@ -45,7 +47,7 @@ final class GlassesManager: ObservableObject {
     // MARK: - Private Properties
 
     private let wearables = Wearables.shared
-    // 0.9.0 camera lifecycle: DeviceSession owns the device link, Camera owns the camera
+    // 1.2.0 camera lifecycle: DeviceSession owns the device link, Camera owns the camera
     // hardware, camera.stream carries frames. Stopping the camera cascades to the stream.
     private var deviceSession: DeviceSession?
     private var camera: Camera?
@@ -121,10 +123,158 @@ final class GlassesManager: ObservableObject {
         }
     }
 
+    @Published var hardware = "Lunettes déconnectées"
+    @Published var powerAlert = ""
+    @Published var gestureStatus = "En attente de vidéo"
+    @Published var pausedByWear = false
+    private var deviceListener: (any AnyListenerToken)?
+    private var motionTask: Task<Void, Never>?
+    private var inputTask: Task<Void, Never>?
+    private var motion: Motion?
+    private var inputs: Inputs?
+    private var sampleID = UUID()
+    private var detailData: Data?
+    private var detailFailed = false
+    private var opening = false
+    var gesture: ((String) -> Void)?
+
+    var activateVoice: (() -> Bool)?
+    private var invocationStream: VoiceInvocationsStream?
+    private var launchToken: (any AnyListenerToken)?
+    @Published var invocationState = ""
+
+    func configureVoiceInvocation() {
+        invocationStream?.stop()
+        invocationStream = nil
+        if let old = launchToken { Task { await old.cancel() } }
+        launchToken = nil
+        invocationState = ""
+        guard UserDefaults.standard.bool(forKey: "edith.invoke"), let id = connectedDevice else { return }
+        do {
+            let stream = try VoiceInvocationsStream(wearables: wearables)
+            launchToken = stream.invocationsPublisher.listen { [weak self] event in
+                guard let launch = event as? LaunchApp else { return }
+                Task { @MainActor in
+                    guard let self, launch.deviceIdentifier == self.connectedDevice,
+                          UserDefaults.standard.bool(forKey: "edith.invoke"),
+                          UIApplication.shared.applicationState == .active,
+                          self.activateVoice?() == true else {
+                        _ = await launch.responseHandle.sendFailure(actionOutput: nil)
+                        return
+                    }
+                    _ = await launch.responseHandle.sendSuccess(actionOutput: nil)
+                }
+            }
+            try stream.start(deviceIdentifier: id)
+            invocationStream = stream
+            invocationState = "En attente d’une demande de Meta"
+        } catch { invocationState = "Invocation indisponible sur cette configuration" }
+    }
+
+    private func observeHardware() {
+        configureVoiceInvocation()
+        if let old = deviceListener { Task { await old.cancel() } }
+        deviceListener = nil
+        hardware = "Lunettes déconnectées"
+        powerAlert = ""
+        guard let id = connectedDevice, let device = wearables.deviceForIdentifier(id) else { return }
+        deviceListener = device.addDeviceStateListener { [weak self] state in
+            Task { @MainActor in
+                guard let self, self.connectedDevice == id else { return }
+                let battery = state.batteryLevel.map { "\($0) %" } ?? "Batterie inconnue"
+                let worn = state.donState == .donned ? "portées" : state.donState == .doffed ? "retirées" : "port inconnu"
+                let hot = state.thermalLevel == .severe || state.thermalLevel == .critical || state.thermalLevel == .emergency || state.thermalLevel == .shutdown
+                let folded = state.hingeState == .closed
+                self.hardware = [battery, worn, folded ? "repliées" : state.hingeState == .open ? "ouvertes" : "position inconnue"].joined(separator: " · ")
+                self.powerAlert = hot ? "Surchauffe des lunettes" : (state.batteryLevel ?? 100) <= 15 ? "Batterie faible" : ""
+                guard let session = self.deviceSession, self.camera != nil, self.detailMode == false else { return }
+                if hot || (UserDefaults.standard.bool(forKey: "edith.autoPause") && (folded || state.donState == .doffed)) {
+                    if session.state == .started { session.pause(); self.pausedByWear = true }
+                } else if self.pausedByWear && !folded && state.donState == .donned && session.state == .paused {
+                    session.resume()
+                    self.pausedByWear = false
+                }
+            }
+        }
+    }
+
+    private func attachControls(_ session: DeviceSession) {
+        guard UserDefaults.standard.bool(forKey: "edith.gestures") else { return }
+        if let control = try? session.addInputs(configuration: .init(sources: [.captouch, .actionButton], consumeBack: false)) {
+            inputs = control
+            inputTask = Task { [weak self] in
+                for await event in control.events {
+                    guard !Task.isCancelled else { break }
+                    switch event {
+                    case .select, .button: self?.gesture?("silence")
+                    case .back: self?.gesture?("retour")
+                    default: break
+                    }
+                }
+            }
+        }
+        if let sensor = try? session.addMotion() {
+            motion = sensor
+            sensor.start()
+            motionTask = Task { [weak self] in
+                var first: (Float, Date)?
+                var cooldown = Date.distantPast
+                for await sample in sensor.samples {
+                    guard !Task.isCancelled else { break }
+                    guard let g = sample.gyroscope, Date() > cooldown, abs(g.x) > 1.2, abs(g.x) > abs(g.y) + abs(g.z) else { continue }
+                    if let (prior, time) = first, Date().timeIntervalSince(time) < 0.75, prior * g.x < 0 {
+                        self?.gesture?("répéter")
+                        cooldown = Date().addingTimeInterval(3)
+                        first = nil
+                    } else { first = (g.x, Date()) }
+                }
+            }
+        }
+        gestureStatus = "Tactile \(inputs == nil ? "indisponible" : "demandé") · Mouvement \(motion == nil ? "indisponible" : "demandé")"
+    }
+
+    private var detailMode = false
+    func detailPhoto() async -> Data? {
+        guard deviceSession == nil, !opening else { return nil }
+        let id = UUID()
+        sampleID = id
+        detailData = nil
+        detailFailed = false
+        await startStreaming(photoOnly: true)
+        guard sampleID == id, let photo = camera?.photo, detailMode else { return nil }
+        let dataToken = photo.photoDataPublisher.listen { [weak self] shot in
+            Task { @MainActor in if self?.sampleID == id { self?.detailData = shot.imageData } }
+        }
+        let failure = photo.errorPublisher.listen { [weak self] _ in
+            Task { @MainActor in if self?.sampleID == id { self?.detailFailed = true } }
+        }
+        let ready = photo.statePublisher.listen { [weak self] state in
+            guard state == .started else { return }
+            Task { @MainActor in
+                if self?.sampleID == id { photo.capturePhoto(resolution: .full, quality: .high) }
+            }
+        }
+        photo.start()
+        for _ in 0..<200 {
+            if detailData != nil || detailFailed || Task.isCancelled || sampleID != id { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        let result = sampleID == id ? detailData : nil
+        photo.stop()
+        if sampleID == id { await stopStreaming() }
+        await dataToken.cancel()
+        await failure.cancel()
+        await ready.cancel()
+        return result
+    }
+
     // MARK: - Streaming
 
     /// Start camera streaming from glasses
-    func startStreaming() async {
+    func startStreaming(photoOnly: Bool = false) async {
+        guard !opening, !detailMode else { return }
+        opening = true
+        defer { opening = false }
         guard isRegistered else {
             errorMessage = "Not registered with Meta AI"
             print("[GlassesManager] Cannot start streaming - not registered")
@@ -244,6 +394,8 @@ final class GlassesManager: ObservableObject {
                 return
             }
             camera = cam
+            if photoOnly { detailMode = true; return }
+            attachControls(session)
 
             setupStreamListeners(stream: cam.stream)
             cam.stream.start()
@@ -264,6 +416,16 @@ final class GlassesManager: ObservableObject {
 
         print("[GlassesManager] Stopping camera stream")
 
+        sampleID = UUID()
+        detailMode = false
+        detailData = nil
+        pausedByWear = false
+        motionTask?.cancel()
+        inputTask?.cancel()
+        motion?.stop()
+        motion = nil
+        inputs = nil
+        gestureStatus = "En attente de vidéo"
         camera?.stop()          // cascades to the stream
         deviceSession?.stop()
 
@@ -318,6 +480,7 @@ final class GlassesManager: ObservableObject {
                 await MainActor.run {
                     self.connectedDeviceCount = devices.count
                     self.connectedDevice = devices.first
+                    self.observeHardware()
                     print("[GlassesManager] Devices updated: \(devices.count) connected")
                 }
             }

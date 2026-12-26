@@ -104,9 +104,19 @@ struct VoiceAgentView: View {
         .animation(.easeInOut(duration: 0.3), value: viewModel.agentState)
         .animation(.easeInOut(duration: 0.35), value: viewModel.userTranscript.isEmpty)
         .animation(.easeInOut(duration: 0.35), value: viewModel.aiTranscript.isEmpty)
+        .sheet(isPresented: $viewModel.showDesk) { EdithPanel(model: viewModel) }
+        .task {
+            while !Task.isCancelled {
+                if UIApplication.shared.applicationState == .active { await EdithDesk.shared.refresh() }
+                do { try await Task.sleep(for: .seconds(6)) } catch { break }
+            }
+        }
         .sheet(isPresented: $viewModel.afficherRapport) {
             NavigationStack {
                 ScrollView {
+                    if let file = viewModel.reportFile {
+                        ShareLink(item: file) { Label("Partager le PDF illustré", systemImage: "doc.richtext") }.padding()
+                    }
                     Text(verbatim: viewModel.rapportEdith)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled).padding()
@@ -129,6 +139,7 @@ struct VoiceAgentView: View {
                 }
             }
         }
+        .onChange(of: glassesManager.powerAlert) { _, alert in viewModel.announceHardware(alert) }
         .onAppear { viewModel.onAppear() }
         .onDisappear { viewModel.onDisappear() }
         .task {
@@ -197,6 +208,9 @@ struct VoiceAgentView: View {
 
             Spacer()
 
+            Button { viewModel.showDesk = true } label: {
+                Image(systemName: "square.grid.2x2.fill").foregroundStyle(.green).padding(6)
+            }.accessibilityLabel("Espace Édith")
             if !viewModel.rapportEdith.isEmpty {
                 Button { viewModel.afficherRapport = true } label: {
                     Image(systemName: "doc.text.magnifyingglass").foregroundStyle(.white)

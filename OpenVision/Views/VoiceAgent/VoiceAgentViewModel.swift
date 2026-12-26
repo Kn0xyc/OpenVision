@@ -44,6 +44,10 @@ final class VoiceAgentViewModel: ObservableObject {
     @Published var rapportEdith = ""
     @Published var afficherRapport = false
     private var rapportActif: UUID?
+    @Published var showDesk = false
+    @Published var reportFile: URL?
+    private var edithTurn = UUID()
+    private var lastSpeech = ""
     @Published var isRecording = false
     /// Transient status shown after a recording finishes ("Saved to Photos" / a failure). Auto-clears.
     @Published var recordingStatus: String?
@@ -419,6 +423,7 @@ final class VoiceAgentViewModel: ObservableObject {
     }
 
     func stopSession() {
+        edithTurn = UUID()
         rapportActif = nil
         cancelPendingAnswer()
         // If in live video mode, stop it first
@@ -951,9 +956,9 @@ final class VoiceAgentViewModel: ObservableObject {
             return
         }
         do {
-            let result = try await OpenAIService.shared.rapportVisuel(demande, jpeg: jpeg)
+            let result = try await OpenAIService.shared.rapportVisuel(demande, images: [jpeg])
             guard rapportActif == id, isSessionActive else { return }
-            rapportEdith = result
+            setReport(result, images: [jpeg])
             afficherRapport = true
             recordAssistantReply(result)
             speakResponse("Ton rapport est prêt. Tu peux le lire et le partager depuis OpenVision.")
@@ -1086,6 +1091,7 @@ final class VoiceAgentViewModel: ObservableObject {
         lastProcessedCommand = command
         lastProcessedAt = now
 
+        if await edithCommand(command) { return }
         if Self.demandeRapport(command) {
             await produireRapport(command)
             return
@@ -2387,6 +2393,20 @@ final class VoiceAgentViewModel: ObservableObject {
 
     /// Setup glasses callbacks to stream video to Gemini Vision
     private func setupGlassesCallbacks() {
+        glassesManager.activateVoice = { [weak self] in
+            guard let self else { return false }
+            if !self.isSessionActive { self.startSession() }
+            return self.isSessionActive
+        }
+        glassesManager.gesture = { [weak self] action in
+            guard let self, self.isSessionActive, UserDefaults.standard.bool(forKey: "edith.gestures") else { return }
+            if action == "répéter" {
+                if self.agentState == .listening || self.agentState == .liveVideo { self.speakResponse(self.lastSpeech) }
+            } else {
+                self.ttsService.stop()
+                NeuralSpeech.stopAll()
+            }
+        }
         print("[VoiceAgent] Setting up glasses video callbacks...")
 
         // Connect video frames from glasses to Gemini Vision (for live feed)
@@ -2507,6 +2527,7 @@ final class VoiceAgentViewModel: ObservableObject {
     /// Speak AI response via TTS
     private func speakResponse(_ text: String) {
         guard !text.isEmpty else { return }
+        lastSpeech = text
         recordAssistantReply(text)
         // Perceived latency ends here: the gap between this and speechEnd is the wearer's wait.
         // (An approximation — synthesis still has to start — but it is the moment we hand off,
@@ -2728,5 +2749,121 @@ enum TextChunking {
         let tail = current.trimmingCharacters(in: .whitespacesAndNewlines)
         if !tail.isEmpty { result.append(tail) }
         return result
+    }
+}
+
+extension VoiceAgentViewModel {
+    func announceHardware(_ alert: String) {
+        guard isSessionActive, !alert.isEmpty, agentState == .listening,
+              UserDefaults.standard.bool(forKey: "edith.alerts") else { return }
+        speakResponse(alert)
+    }
+
+    private func setReport(_ text: String, images: [Data]) {
+        if let file = reportFile { try? FileManager.default.removeItem(at: file) }
+        rapportEdith = text
+        reportFile = try? EdithDesk.pdf(text, images: images)
+    }
+
+    private func edithCommand(_ command: String) async -> Bool {
+        let desk = EdithDesk.shared
+        let phrase = EdithDesk.normalize(command)
+        let fixed = ["commence une inspection", "ajoute cette image au rapport", "termine l inspection",
+                     "annule l inspection", "lis ce document", "lis le code", "etat des lunettes",
+                     "ouvre mon espace", "etat des missions", "fais mon briefing"]
+        let prefixes = ["retiens que ", "memorise cette image ", "retrouve en memoire ", "prepare une mission "]
+        let prefix = prefixes.first { phrase.hasPrefix($0) }
+        guard fixed.contains(phrase) || prefix != nil else { return false }
+        let words = command.split(whereSeparator: { $0.isWhitespace })
+        let value = words.dropFirst(prefix?.split(separator: " ").count ?? 0).joined(separator: " ")
+        guard !desk.busy else { speakResponse("Une demande est déjà en cours."); return true }
+        desk.recordIntent(prefix ?? phrase)
+        let turn = UUID()
+        edithTurn = turn
+        desk.busy = true
+        defer { desk.busy = false }
+        func say(_ text: String) {
+            if edithTurn == turn && isSessionActive { speakResponse(text) }
+        }
+        do {
+            switch prefix ?? phrase {
+            case "commence une inspection":
+                desk.inspection = true
+                say("Inspection ouverte. \(desk.photos.count) vue enregistrée sur six.")
+            case "annule l inspection":
+                desk.photos = []
+                desk.inspection = false
+                say("Inspection annulée.")
+            case "termine l inspection":
+                guard !desk.photos.isEmpty else { say("Ajoute une image au rapport."); return true }
+                showDesk = true
+                say("Vérifie les vues et confirme sur l’iPhone avant de les envoyer à ChatGPT.")
+            case "ouvre mon espace": showDesk = true; say("Espace Édith ouvert.")
+            case "etat des lunettes": say(glassesManager.hardware + ". " + glassesManager.powerAlert)
+            case "fais mon briefing", "etat des missions":
+                await desk.refresh()
+                let n = desk.jobs.filter { $0.pending }.count
+                let calendar = phrase == "fais mon briefing" ? desk.nextEvent() : ""
+                say("\(calendar) \(glassesManager.hardware). \(n) mission en cours. \(desk.photos.count) vue en attente. \(desk.entries.count) souvenirs.")
+            case "retiens que ":
+                guard !value.isEmpty else { say("Que dois-je retenir ?"); return true }
+                try desk.remember(value)
+                say("C’est enregistré sur ton iPhone.")
+            case "retrouve en memoire ":
+                guard !value.isEmpty else { say("Précise ta recherche."); return true }
+                if let entry = desk.matches(value).first {
+                    say("Le \(entry.date.formatted(date: .numeric, time: .shortened)), \(String(entry.text.prefix(350)))")
+                } else { say("Aucun souvenir correspondant.") }
+            case "prepare une mission ":
+                desk.draft = value
+                showDesk = true
+                say("Vérifie la mission puis confirme sur l’iPhone.")
+            default:
+                if phrase == "ajoute cette image au rapport" && (!desk.inspection || desk.photos.count >= 6) {
+                    say(desk.inspection ? "Six vues maximum." : "Commence une inspection d’abord.")
+                    return true
+                }
+                agentState = .thinking
+                let stream = glassesManager.isStreaming
+                var image: Data?
+                if !stream && UserDefaults.standard.bool(forKey: "edith.detail") {
+                    image = await glassesManager.detailPhoto()
+                }
+                guard turn == edithTurn, isSessionActive else { return true }
+                if image == nil { image = await freshLiveFrame() }
+                if !stream && !isLiveVideoMode { await glassesManager.stopStreaming() }
+                guard turn == edithTurn, isSessionActive else { return true }
+                guard let image, let jpeg = EdithDesk.jpeg(image) else { say("Aucune vue exploitable."); return true }
+                if phrase == "ajoute cette image au rapport" {
+                    guard desk.inspection else { return true }
+                    desk.photos.append(jpeg)
+                    say("Vue \(desk.photos.count) ajoutée.")
+                } else if prefix == "memorise cette image " {
+                    try desk.remember(value, image: EdithDesk.jpeg(jpeg, edge: 800))
+                    say("Image mémorisée sur l’iPhone.")
+                } else {
+                    let result = try await EdithDesk.read(jpeg)
+                    guard turn == edithTurn, isSessionActive else { return true }
+                    desk.lastRead = result
+                    say(result.isEmpty ? "Aucun texte ni code lisible." : String(result.prefix(400)))
+                }
+            }
+        } catch { say("Impossible de terminer cette demande. Vérifie le stockage et la qualité de l’image.") }
+        return true
+    }
+
+    func inspectionReport() async {
+        let desk = EdithDesk.shared
+        guard !desk.busy, !desk.photos.isEmpty, UserDefaults.standard.bool(forKey: "edith.rapports") else { return }
+        desk.busy = true
+        defer { desk.busy = false }
+        let views = desk.photos
+        do {
+            let text = try await OpenAIService.shared.rapportVisuel("Rédige un rapport d’inspection comparatif. Mentionne les différences observables et cite chaque vue.", images: views)
+            setReport(text, images: views)
+            desk.message = reportFile == nil ? "Texte disponible. Échec de création du PDF." : "Rapport et PDF disponibles."
+            desk.photos = []
+            desk.inspection = false
+        } catch { desk.message = "Échec du rapport. Vérifie la connexion ChatGPT. Tes vues sont conservées en mémoire." }
     }
 }

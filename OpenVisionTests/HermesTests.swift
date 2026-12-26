@@ -258,3 +258,17 @@ final class HermesTests: XCTestCase {
         XCTAssertFalse(HermesService.systemPrompt(custom: "  ").contains("\n\n"))
     }
 }
+
+final class EdithFeatureTests: XCTestCase {
+    func testIntentFolding() {
+        XCTAssertEqual(EdithDesk.normalize("ÉTAT des lunettes ?"), "etat des lunettes")
+        XCTAssertEqual(EdithDesk.normalize("Termine l’inspection."), "termine l inspection")
+    }
+    func testMissionState() throws {
+        for status in ["queued", "running", "done", "expired", "failed"] {
+            let item = EdithJob(id: "123", status: status, result: "texte")
+            let restored = try JSONDecoder().decode(EdithJob.self, from: JSONEncoder().encode(item))
+            XCTAssertEqual(restored.pending, ["queued", "running"].contains(status))
+        }
+    }
+}

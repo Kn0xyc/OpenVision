@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Upgrade only an existing installation. No key or Funnel changes.
+set -euo pipefail
+umask 077
+cd -- "$(dirname -- "$0")"
+[[ $(id -u) == 0 && $(uname -m) == x86_64 ]] || { echo "Utilise sudo sur le serveur Linux x86_64."; exit 1; }
+target=/usr/local/lib/edith-relay/edith-relay
+[[ -f $target && ! -L $target && -s /etc/edith-relay/mobile && -s /etc/edith-relay/upstream ]]
+systemctl is-active --quiet edith-relay
+sha256sum --check edith-relay.sha256
+backup=$(mktemp "$target.previous.XXXXXXXX")
+cp -p "$target" "$backup"
+echo "Sauvegarde du relais : $backup"
+stage=$(mktemp "$target.next.XXXXXXXX")
+install -m 755 edith-relay "$stage"
+rollback() {
+  trap - ERR
+  echo "Échec de la mise à jour. Restauration du relais précédent."
+  cp -p "$backup" "$stage"
+  mv -f "$stage" "$target"
+  systemctl restart edith-relay
+  exit 1
+}
+trap rollback ERR
+mv -f "$stage" "$target"
+systemctl restart edith-relay
+sleep 2
+systemctl is-active --quiet edith-relay
+python3 - <<'PY'
+from urllib import request, error
+import json
+from pathlib import Path
+client = request.build_opener(request.ProxyHandler({}))
+token = Path('/etc/edith-relay/mobile').read_text().strip()
+for secret, route, expected in [(False, 'capabilities',401),(True,'capabilities',200),(True,'models',404)]:
+    headers = {'Authorization': 'Bearer '+token} if secret else {}
+    try:
+        with client.open(request.Request('http://127.0.0.1:8643/v1/'+route,headers=headers),timeout=4) as response:
+            status = response.status
+            if expected == 200 and json.load(response).get('edith') != '3':
+                raise SystemExit(1)
+    except error.HTTPError as ex:
+        status = ex.code
+    if status != expected:
+        raise SystemExit(1)
+PY
+trap - ERR
+echo "Relais V3 actif. Clés et publication HTTPS conservées."

@@ -205,7 +205,7 @@ final class HermesService: ObservableObject {
     }
 
     /// Stable per install, so Hermes' memory sees one ongoing "OpenVision" channel.
-    private static var sessionKey: String {
+    static var sessionKey: String {
         "openvision:glasses:" + (UIDevice.current.identifierForVendor?.uuidString.lowercased() ?? "device")
     }
 
