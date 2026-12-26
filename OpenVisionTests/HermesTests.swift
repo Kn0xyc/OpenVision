@@ -272,3 +272,20 @@ final class EdithFeatureTests: XCTestCase {
         }
     }
 }
+
+
+final class EdithConnectionTests: XCTestCase {
+    func testCommunicationRequiresExplicitAddress() throws {
+        let tel = try XCTUnwrap(EdithDestination.all.first { $0.name == "Téléphone" })
+        XCTAssertNil(tel.link("appelle le 123"))
+        XCTAssertNil(tel.link("*123#"))
+        XCTAssertEqual(tel.link("+33 1 23 45 67 89")?.absoluteString, "tel:+33123456789")
+        let whatsapp = try XCTUnwrap(EdithDestination.all.first { $0.name == "WhatsApp" })
+        let url = try XCTUnwrap(whatsapp.link("a & b ?"))
+        XCTAssertEqual(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value, "a & b ?")
+    }
+    func testDestinationsAreUnique() {
+        let names = EdithDestination.all.map(\.name)
+        XCTAssertEqual(Set(names).count, names.count)
+    }
+}

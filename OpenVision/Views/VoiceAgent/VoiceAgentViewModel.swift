@@ -45,6 +45,16 @@ final class VoiceAgentViewModel: ObservableObject {
     @Published var afficherRapport = false
     private var rapportActif: UUID?
     @Published var showDesk = false
+    @Published var destination: EdithDestination?
+    @Published var connections = false
+    private let tracker = EdithTracker()
+    private var targetID: UUID?
+    private var analyzing = false
+    private var lastAnalysis = Date.distantPast
+    private var lastAlert = Date.distantPast
+    private var seenScene: [UInt8]?
+    private var lastSituation = ""
+    private var lastCalendarEvent = ""
     @Published var reportFile: URL?
     private var edithTurn = UUID()
     private var lastSpeech = ""
@@ -423,6 +433,9 @@ final class VoiceAgentViewModel: ObservableObject {
     }
 
     func stopSession() {
+        targetID = nil
+        seenScene = nil
+        EdithDesk.shared.monitoring = ""
         edithTurn = UUID()
         rapportActif = nil
         cancelPendingAnswer()
@@ -973,6 +986,26 @@ final class VoiceAgentViewModel: ObservableObject {
         let lowerCommand = command.lowercased().replacingOccurrences(of: "vidéo", with: "video")
             .replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "’", with: "'")
 
+        let local = EdithDesk.normalize(command)
+        if local == "suis cet objet" || local == "fin du suivi" {
+            if local == "fin du suivi" {
+                targetID = nil
+                EdithDesk.shared.monitoring = ""
+                speakResponse("Suivi terminé.")
+            } else if glassesManager.isStreaming {
+                targetID = UUID()
+                lastSituation = ""
+                speakResponse("Je suis la zone centrale.")
+            } else { speakResponse("Lance la vidéo, puis centre l’objet et répète ta demande.") }
+            return
+        }
+        if let service = EdithDestination.all.first(where: { local == "ouvre " + EdithDesk.normalize($0.name) }) {
+            destination = service
+            connections = true
+            showDesk = true
+            speakResponse("Confirme sur ton iPhone.")
+            return
+        }
         // "Start taking notes": handled here, before any backend, so it works the same everywhere.
         if MeetingNotesLogic.isStartCommand(command) {
             await startMeetingNotes()
@@ -1734,6 +1767,9 @@ final class VoiceAgentViewModel: ObservableObject {
 
     /// Stop live video mode
     private func stopLiveVideoMode() async {
+        targetID = nil
+        seenScene = nil
+        EdithDesk.shared.monitoring = ""
         guard isLiveVideoMode else {
             print("[VoiceAgent] Not in live video mode")
             return
@@ -1931,7 +1967,10 @@ final class VoiceAgentViewModel: ObservableObject {
         }
 
         do {
-            try sessionRecorder.start()
+            if UserDefaults.standard.bool(forKey: "edith.pcm") {
+                for _ in 0..<15 where !glassesManager.pcmReady { try await Task.sleep(for: .milliseconds(100)) }
+            }
+            try sessionRecorder.start(useMeta: glassesManager.pcmReady)
             isRecording = true
         } catch {
             glassesManager.onVideoSampleBuffer = nil
@@ -2415,6 +2454,7 @@ final class VoiceAgentViewModel: ObservableObject {
             guard let self else { return }
             // Send frame to Gemini Vision for live analysis
             self.geminiVision.sendVideoFrame(image)
+            self.observeEdith(image)
 
             // Log periodically (every 30 frames = ~1 second at 30fps)
             Task { @MainActor in
@@ -2753,6 +2793,14 @@ enum TextChunking {
 }
 
 extension VoiceAgentViewModel {
+    func anticipateEvent() {
+        guard UserDefaults.standard.bool(forKey: "edith.anticipate"), isSessionActive,
+              agentState == .listening, let (key, minutes) = EdithDesk.shared.imminent(),
+              lastCalendarEvent != key else { return }
+        lastCalendarEvent = key
+        speakResponse("Ton prochain rendez-vous commence dans \(minutes) minutes.")
+    }
+
     func announceHardware(_ alert: String) {
         guard isSessionActive, !alert.isEmpty, agentState == .listening,
               UserDefaults.standard.bool(forKey: "edith.alerts") else { return }
@@ -2865,5 +2913,46 @@ extension VoiceAgentViewModel {
             desk.photos = []
             desk.inspection = false
         } catch { desk.message = "Échec du rapport. Vérifie la connexion ChatGPT. Tes vues sont conservées en mémoire." }
+    }
+}
+
+
+extension VoiceAgentViewModel {
+    private func observeEdith(_ image: UIImage) {
+        guard isSessionActive, glassesManager.isStreaming, !analyzing,
+              !glassesManager.pausedByWear, UIApplication.shared.applicationState == .active else { return }
+        let id = targetID
+        let now = Date()
+        guard id != nil || UserDefaults.standard.bool(forKey: "edith.watch"),
+              now.timeIntervalSince(lastAnalysis) > (id == nil ? 3 : 0.24) else { return }
+        lastAnalysis = now
+        if id == nil {
+            let thumb = Self.grayThumbnail(image)
+            if let prior = seenScene, !FrameChange.isNewScene(thumb, prior) { return }
+            seenScene = thumb
+        }
+        guard let data = image.jpegData(compressionQuality: 0.65) else { return }
+        analyzing = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.analyzing = false }
+            let update: String
+            if let id {
+                update = await self.tracker.track(data, id: id)
+            } else {
+                let tags = await EdithDesk.categories(data)
+                update = tags.isEmpty ? "" : "Changement de scène · " + tags
+            }
+            guard self.targetID == id, self.isSessionActive, self.glassesManager.isStreaming,
+                  id != nil || UserDefaults.standard.bool(forKey: "edith.watch"),
+                  !update.isEmpty, update != self.lastSituation else { return }
+            self.lastSituation = update
+            EdithDesk.shared.monitoring = update
+            if update == "Objet perdu" { self.targetID = nil }
+            guard self.agentState == .listening || self.agentState == .liveVideo,
+                  now.timeIntervalSince(self.lastAlert) > (id == nil ? 40 : 3) else { return }
+            self.lastAlert = now
+            self.speakResponse(id == nil ? "Changement de scène détecté." : update)
+        }
     }
 }

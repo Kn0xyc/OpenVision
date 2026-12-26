@@ -2,6 +2,7 @@
 // App entry point with URL scheme handling for Meta AI registration
 
 import SwiftUI
+import BackgroundTasks
 import MWDATCore
 
 @main
@@ -54,6 +55,10 @@ struct OpenVisionApp: App {
                 }
             }
             .preferredColorScheme(.dark)
+            .alert("Jumelage Wi-Fi Aware", isPresented: Binding(get: { !glassesManager.pairingCode.isEmpty }, set: { _ in })) {
+                Button("Confirmer le code") { glassesManager.answerPairing(true) }
+                Button("Connexion classique", role: .cancel) { glassesManager.answerPairing(false) }
+            } message: { Text("Vérifie ce code sur les lunettes avant de confirmer. \(glassesManager.pairingCode)") }
             .task {
                 // Telemetry settings persist, but the sink lives in memory — without this a
                 // relaunch (or a jetsam kill during a model switch) silently stopped pushing.
@@ -62,6 +67,10 @@ struct OpenVisionApp: App {
             .onOpenURL { url in
                 handleURL(url)
             }
+        }
+        .backgroundTask(.appRefresh("edith.missions")) {
+            await EdithDesk.shared.refresh()
+            await EdithDesk.shared.scheduleRefresh()
         }
     }
 

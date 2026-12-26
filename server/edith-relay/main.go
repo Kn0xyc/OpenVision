@@ -108,7 +108,11 @@ func (a *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.RequestURI == capPath && r.Method == "GET" {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"platform": "hermes-agent", "object": "hermes.api_server.capabilities", "model": "hermes-r318", "edith": "3"})
+		json.NewEncoder(w).Encode(map[string]string{"platform": "hermes-agent", "object": "hermes.api_server.capabilities", "model": "hermes-r318", "edith": "3", "version": "3.1", "memory": "v1"})
+		return
+	}
+	if r.RequestURI == memoryPath {
+		a.memory(w, r)
 		return
 	}
 	if strings.HasPrefix(r.RequestURI, jobsPath) {

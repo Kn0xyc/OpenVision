@@ -80,7 +80,7 @@ cp -R "$APP_PATH" "$STAGE/Payload/"
 
 # Finder/zip converts non-writable SDK binaries into DOS read-only entries.
 # Only touch the staged copy: iLoader must be able to sign both frameworks.
-for name in MWDATCamera MWDATCore MWDATMotion MWDATInputs; do
+for name in MWDATCamera MWDATCore MWDATMotion MWDATInputs MWDATSpeech; do
   binary="$STAGE/Payload/OpenVision.app/Frameworks/$name.framework/$name"
   test -f "$binary" && test ! -L "$binary" || { echo "Missing binary: $name"; exit 1; }
   chmod u+w "$binary"
@@ -107,7 +107,7 @@ import zipfile, sys
 ipa = "$IPA_PATH"
 with zipfile.ZipFile(ipa) as z:
     names = z.namelist()
-    for name in ("MWDATCamera", "MWDATCore", "MWDATMotion", "MWDATInputs"):
+    for name in ("MWDATCamera", "MWDATCore", "MWDATMotion", "MWDATInputs", "MWDATSpeech"):
         entry = z.getinfo(f"Payload/OpenVision.app/Frameworks/{name}.framework/{name}")
         if entry.external_attr & 1 or not ((entry.external_attr >> 16) & 0o200):
             sys.exit(f"Read-only binary: {name}")

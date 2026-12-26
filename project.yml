@@ -11,8 +11,8 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "3.0.0"
-    CURRENT_PROJECT_VERSION: "17"
+    MARKETING_VERSION: "3.1.0"
+    CURRENT_PROJECT_VERSION: "18"
     SWIFT_VERSION: "5.9"
     DEVELOPMENT_TEAM: ${DEVELOPMENT_TEAM}
     CODE_SIGN_STYLE: Automatic
@@ -70,6 +70,7 @@ targets:
           - MWDATCore
           - MWDATCamera
           - MWDATMotion
+          - MWDATSpeech
           - MWDATInputs
       # Acoustic voice-activity detection for end-of-turn (see SpeechActivityDetector).
       - package: FluidAudio

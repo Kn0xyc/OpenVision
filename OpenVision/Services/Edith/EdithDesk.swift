@@ -2,6 +2,9 @@ import Foundation
 import UIKit
 import Vision
 import EventKit
+import NaturalLanguage
+import BackgroundTasks
+import UserNotifications
 import SwiftUI
 
 struct EdithEntry: Identifiable, Codable {
@@ -36,6 +39,8 @@ private struct EdithArchive: Codable {
 final class EdithDesk: ObservableObject {
     static let shared = EdithDesk()
     @Published private var archive = EdithArchive()
+    @Published var results: [EdithHit] = []
+    @Published var monitoring = ""
     @Published var photos: [Data] = []
     @Published var inspection = false
     @Published var busy = false
@@ -46,6 +51,16 @@ final class EdithDesk: ObservableObject {
     var jobs: [EdithJob] { archive.jobs }
     @Published var suggestion = ""
     private let eventStore = EKEventStore()
+
+    func imminent() -> (String, Int)? {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return nil }
+        let now = Date()
+        let query = eventStore.predicateForEvents(withStart: now, end: now.addingTimeInterval(900), calendars: nil)
+        guard let event = eventStore.events(matching: query)
+            .filter({ !$0.isAllDay && $0.startDate > now })
+            .min(by: { $0.startDate < $1.startDate }) else { return nil }
+        return (event.calendarItemIdentifier + String(event.startDate.timeIntervalSince1970), max(1, Int(ceil(event.startDate.timeIntervalSince(now)/60))))
+    }
 
     func nextEvent() -> String {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return "" }
@@ -186,12 +201,14 @@ final class EdithDesk: ObservableObject {
             next.jobs.insert(job, at: 0)
             try persist(next)
             message = "Mission acceptée par le relais."
+            await scheduleFollowup(job)
         } catch { message = "Envoi ou suivi non confirmé. Vérifie le relais V3 avant de réessayer." }
     }
 
     func cancel(_ job: EdithJob) async {
         do {
             if job.pending { _ = try await request(job.id, method: "DELETE") }
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [job.id])
             var next = archive
             next.jobs.removeAll { $0.id == job.id }
             try persist(next)
@@ -212,7 +229,17 @@ final class EdithDesk: ObservableObject {
                 next.jobs[index] = update
                 try persist(next)
                 message = "Mission · \(update.label)"
-                if !update.pending { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                if !update.pending {
+                    UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [job.id])
+                    if UIApplication.shared.applicationState == .active {
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    } else if UserDefaults.standard.bool(forKey: "edith.notifications") {
+                        let content = UNMutableNotificationContent()
+                        content.title = "Édith"
+                        content.body = "Mission · " + update.label
+                        try? await UNUserNotificationCenter.current().add(.init(identifier: job.id, content: content, trigger: nil))
+                    }
+                }
             } catch { message = "Relais indisponible. Le suivi reprendra sans renvoyer la mission." }
         }
     }
@@ -245,5 +272,147 @@ final class EdithDesk: ObservableObject {
         }
         try data.write(to: url, options: [.atomic, .completeFileProtection])
         return url
+    }
+}
+
+
+struct EdithHit: Codable, Identifiable {
+    let id: String
+    let text: String
+    let jpeg: Data?
+    let score: Double
+}
+
+extension EdithDesk {
+    func scheduleRefresh() {
+        guard jobs.contains(where: { $0.pending }), UserDefaults.standard.bool(forKey: "edith.notifications") else { return }
+        let request = BGAppRefreshTaskRequest(identifier: "edith.missions")
+        request.earliestBeginDate = Date().addingTimeInterval(300)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    func scheduleFollowup(_ job: EdithJob) async {
+        guard UserDefaults.standard.bool(forKey: "edith.notifications") else { return }
+        let center = UNUserNotificationCenter.current()
+        guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Édith"
+        content.body = "Pense à consulter le suivi de ta mission."
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 660, repeats: false)
+        try? await center.add(.init(identifier: job.id, content: content, trigger: trigger))
+        scheduleRefresh()
+    }
+
+    func memory(_ method: String, entry: EdithEntry? = nil, query: String = "", deleteID: String? = nil, similar: Data? = nil) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        let config = SettingsManager.shared.settings
+        guard let base = HermesService.apiBase(from: config.hermesServerURL), base.scheme == "https",
+              !config.hermesAPIKey.isEmpty else { message = "Configure le relais Hermes HTTPS."; return }
+        do {
+            var text = entry?.text ?? query
+            if let data = entry?.jpeg {
+                let labels = await Self.categories(data)
+                if !labels.isEmpty { text += "\n" + labels }
+            }
+            let embedding = text.isEmpty ? nil : NLEmbedding.sentenceEmbedding(for: .french)
+            var body: [String: Any] = ["text": text]
+            if let entry {
+                body["id"] = entry.id.uuidString.lowercased()
+                if let jpeg = entry.jpeg { body["jpeg"] = jpeg.base64EncodedString() }
+            }
+            if let data = entry?.jpeg ?? similar {
+                if let visual = await Self.visualIndex(data) { body["visual"] = visual }
+                else if similar != nil { message = "Index visuel indisponible."; return }
+            }
+            if let deleteID { body["id"] = deleteID }
+            if let embedding, let vector = embedding.vector(for: text) {
+                body["vector"] = vector
+                body["version"] = embedding.revision
+            }
+            var req = URLRequest(url: base.appendingPathComponent("edith/memory"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+            req.httpMethod = method
+            req.setValue("Bearer " + config.hermesAPIKey, forHTTPHeaderField: "Authorization")
+            req.setValue(HermesService.sessionKey, forHTTPHeaderField: "X-Hermes-Session-Key")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (response, status) = try await URLSession.shared.data(for: req)
+            guard (status as? HTTPURLResponse)?.statusCode == (method == "POST" ? 200 : 204) else { throw URLError(.badServerResponse) }
+            switch method {
+            case "POST":
+                results = try JSONDecoder().decode([EdithHit].self, from: response)
+                message = "\(results.count) résultat(s) sur le serveur" + (similar != nil ? " · Ressemblance visuelle" : body["vector"] == nil ? " · Recherche textuelle" : " · Recherche sémantique")
+            case "PUT": message = "Souvenir enregistré sur le serveur."
+            default: results.removeAll { $0.id == deleteID }; message = "Copie serveur supprimée."
+            }
+        } catch { message = "Mémoire inaccessible. Vérifie le relais 3.1 et la connexion." }
+    }
+
+    nonisolated static func visualIndex(_ data: Data) async -> [Float]? {
+        let request = VNGenerateImageFeaturePrintRequest()
+        request.revision = VNGenerateImageFeaturePrintRequestRevision2
+        try? VNImageRequestHandler(data: data, options: [:]).perform([request])
+        guard let feature = request.results?.first, feature.elementType == .float,
+              feature.elementCount > 0, feature.elementCount <= 4096 else { return nil }
+        return feature.data.withUnsafeBytes { bytes in
+            (0..<feature.elementCount).map { bytes.loadUnaligned(fromByteOffset: $0 * MemoryLayout<Float>.size, as: Float.self) }
+        }
+    }
+
+    nonisolated static func categories(_ data: Data) async -> String {
+        let request = VNClassifyImageRequest()
+        try? VNImageRequestHandler(data: data, options: [:]).perform([request])
+        return (request.results ?? []).prefix(3).filter { $0.confidence > 0.3 }.map(\.identifier).joined(separator: ", ")
+    }
+}
+
+
+extension EdithDesk {
+    func setNotifications(_ enabled: Bool) {
+        if enabled {
+            Task {
+                let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) == true
+                if allowed {
+                    for job in jobs where job.pending { await scheduleFollowup(job) }
+                } else { message = "Notifications refusées dans les réglages iOS." }
+            }
+        } else {
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: "edith.missions")
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: jobs.map(\.id))
+        }
+    }
+}
+
+actor EdithTracker {
+    private var sequence = VNSequenceRequestHandler()
+    private var target: VNDetectedObjectObservation?
+    private var generation: UUID?
+    private var failures = 0
+
+    func track(_ jpeg: Data, id: UUID) -> String {
+        if generation != id {
+            sequence = VNSequenceRequestHandler()
+            generation = id
+            failures = 0
+            target = VNDetectedObjectObservation(boundingBox: CGRect(x: 0.35, y: 0.35, width: 0.3, height: 0.3))
+        }
+        guard let target else { return "Objet perdu" }
+        let request = VNTrackObjectRequest(detectedObjectObservation: target)
+        request.trackingLevel = .fast
+        do {
+            try sequence.perform([request], on: jpeg)
+            if let box = request.results?.first as? VNDetectedObjectObservation, box.confidence > 0.45 {
+                self.target = box
+                failures = 0
+                let x = box.boundingBox.midX
+                if x < 0.32 { return "Objet à gauche" }
+                if x > 0.68 { return "Objet à droite" }
+                return "Objet centré"
+            }
+        } catch { self.target = nil }
+        failures += 1
+        if failures >= 3 { self.target = nil; return "Objet perdu" }
+        return ""
     }
 }

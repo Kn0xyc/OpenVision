@@ -5,6 +5,8 @@ After=network.target docker.service
 [Service]
 Type=simple
 DynamicUser=yes
+StateDirectory=edith-relay
+StateDirectoryMode=0700
 ExecStart=/usr/local/lib/edith-relay/edith-relay
 LoadCredential=mobile:/etc/edith-relay/mobile
 LoadCredential=upstream:/etc/edith-relay/upstream

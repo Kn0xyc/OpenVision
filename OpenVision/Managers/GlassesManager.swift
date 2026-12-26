@@ -8,6 +8,7 @@ import OSLog
 import MWDATCore
 import MWDATCamera
 import MWDATMotion
+import MWDATSpeech
 import MWDATInputs
 
 /// Manages Meta Ray-Ban glasses registration, connection, and camera streaming
@@ -77,6 +78,23 @@ final class GlassesManager: ObservableObject {
     private init() {
         print("[GlassesManager] Initializing")
         setupRegistrationListener()
+        if #available(iOS 26.5, *) {
+            Task {
+                for await update in wearables.wiFiAwarePairingUpdates {
+                    switch update {
+                    case .awaitingConfirmation(let handle):
+                        pairing = handle
+                        pairingCode = handle.pairingCode
+                    case .finished(let result):
+                        pairing = nil
+                        pairingCode = ""
+                        if case .succeeded = result { wifiStatus = "Jumelage Wi-Fi Aware réussi" }
+                        else { wifiStatus = "Connexion Wi-Fi classique" }
+                    @unknown default: break
+                    }
+                }
+            }
+        }
         setupDevicesListener()
     }
 
@@ -121,6 +139,23 @@ final class GlassesManager: ObservableObject {
             errorMessage = "Unregister failed: \(error.localizedDescription)"
             print("[GlassesManager] Unregistration error: \(error)")
         }
+    }
+
+    @Published var pairingCode = ""
+    @Published var wifiStatus = "Wi-Fi Aware selon iOS et signature"
+    @Published var audioStatus = "Microphone iPhone ou Bluetooth"
+    private var pairing: WiFiAwarePairingHandle?
+    @Published var metaCaption = ""
+    private var captions: MWDATSpeech.Speech?
+    private var captionToken: (any AnyListenerToken)?
+    private var captionFailure: (any AnyListenerToken)?
+    private var pcmToken: (any AnyListenerToken)?
+    private var lastPCM = Date.distantPast
+    var pcmReady: Bool { Date().timeIntervalSince(lastPCM) < 1 }
+    func answerPairing(_ accepted: Bool) {
+        if accepted { pairing?.confirm() } else { pairing?.cancel() }
+        pairing = nil
+        pairingCode = ""
     }
 
     @Published var hardware = "Lunettes déconnectées"
@@ -334,8 +369,22 @@ final class GlassesManager: ObservableObject {
         // SpecificDeviceSelector stays the more reliable choice over AutoDeviceSelector
         let specificSelector = SpecificDeviceSelector(device: deviceId)
 
+        var pcm = false
+        let wantsCaptions = UserDefaults.standard.bool(forKey: "edith.captions")
+        let wantsAudio = UserDefaults.standard.bool(forKey: "edith.pcm")
+        var speechAllowed = false
+        if !photoOnly && (wantsAudio || wantsCaptions) {
+            do {
+                var mic = try await wearables.checkPermissionStatus(.microphone)
+                if mic != .granted { mic = try await wearables.requestPermission(.microphone) }
+                pcm = wantsAudio && mic == .granted
+                speechAllowed = wantsCaptions && mic == .granted
+            } catch { pcm = false }
+            audioStatus = pcm ? "En attente du flux audio Meta" : "Accès Meta indisponible · microphone iOS"
+        }
         let config = StreamConfiguration(
             videoCodec: .raw,
+            audioCodec: pcm ? .pcm(sampleRate: .rate44100, numberOfChannels: 1) : nil,
             resolution: .medium,
             frameRate: 30
         )
@@ -396,8 +445,31 @@ final class GlassesManager: ObservableObject {
             camera = cam
             if photoOnly { detailMode = true; return }
             attachControls(session)
+            if speechAllowed, let speech = try? session.addSpeech() {
+                captions = speech
+                captionToken = speech.transcriptionPublisher.listen { [weak self] result in
+                    Task { @MainActor in
+                        guard let self, self.captions != nil, UserDefaults.standard.bool(forKey: "edith.captions") else { return }
+                        self.metaCaption = result.text
+                    }
+                }
+                captionFailure = speech.errorPublisher.listen { [weak self] _ in
+                    Task { @MainActor in self?.metaCaption = "Transcription Meta indisponible" }
+                }
+                speech.start()
+            } else if wantsCaptions { metaCaption = "Transcription Meta indisponible" }
 
             setupStreamListeners(stream: cam.stream)
+            if pcm {
+                pcmToken = cam.stream.audioFramePublisher.listen { [weak self] frame in
+                    Task { @MainActor in
+                        guard let self, self.pcmToken != nil else { return }
+                        if !self.pcmReady { self.audioStatus = "Audio Meta reçu" }
+                        self.lastPCM = Date()
+                        SessionRecorder.shared.appendMeta(frame.pcmBuffer, at: frame.presentationTimeStamp)
+                    }
+                }
+            }
             cam.stream.start()
             isStreaming = true
             print("[GlassesManager] Streaming started successfully")
@@ -422,6 +494,7 @@ final class GlassesManager: ObservableObject {
         pausedByWear = false
         motionTask?.cancel()
         inputTask?.cancel()
+        stopCaptions()
         motion?.stop()
         motion = nil
         inputs = nil
@@ -562,7 +635,20 @@ final class GlassesManager: ObservableObject {
         }
     }
 
+    func stopCaptions() {
+        captions?.stop()
+        captions = nil
+        metaCaption = ""
+        for token in [captionToken, captionFailure].compactMap({ $0 }) { Task { await token.cancel() } }
+        captionToken = nil
+        captionFailure = nil
+    }
+
     private func cleanupStreamListeners() {
+        if let old = pcmToken { Task { await old.cancel() } }
+        pcmToken = nil
+        lastPCM = .distantPast
+        audioStatus = "Microphone iPhone ou Bluetooth"
         stateListenerToken = nil
         videoFrameListenerToken = nil
         photoDataListenerToken = nil

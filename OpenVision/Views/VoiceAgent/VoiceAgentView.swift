@@ -104,10 +104,21 @@ struct VoiceAgentView: View {
         .animation(.easeInOut(duration: 0.3), value: viewModel.agentState)
         .animation(.easeInOut(duration: 0.35), value: viewModel.userTranscript.isEmpty)
         .animation(.easeInOut(duration: 0.35), value: viewModel.aiTranscript.isEmpty)
+        .overlay(alignment: .bottom) {
+            if !glassesManager.metaCaption.isEmpty {
+                Text(verbatim: glassesManager.metaCaption)
+                    .font(.callout.weight(.medium)).lineLimit(3).multilineTextAlignment(.center)
+                    .foregroundStyle(.white).padding(10).background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
+                    .padding(.horizontal).padding(.bottom, 92).allowsHitTesting(false)
+            }
+        }
         .sheet(isPresented: $viewModel.showDesk) { EdithPanel(model: viewModel) }
         .task {
             while !Task.isCancelled {
-                if UIApplication.shared.applicationState == .active { await EdithDesk.shared.refresh() }
+                if UIApplication.shared.applicationState == .active {
+                    viewModel.anticipateEvent()
+                    await EdithDesk.shared.refresh()
+                }
                 do { try await Task.sleep(for: .seconds(6)) } catch { break }
             }
         }

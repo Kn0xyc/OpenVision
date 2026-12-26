@@ -109,7 +109,22 @@ final class SessionRecorder: ObservableObject {
 
     /// Begin recording. Video frames must then be forwarded via `appendVideoSampleBuffer(_:)`.
     /// The writer is created lazily on the first video frame (once we know the pixel dimensions).
-    func start() throws {
+    private var metaMic = false
+    private var videoOffset: CMTime?
+    private var lastMetaTime: CMTime?
+    func appendMeta(_ buffer: AVAudioPCMBuffer, at stamp: CMTime) {
+        guard metaMic, isRecording, let offset = videoOffset, stamp.isNumeric else { return }
+        let time = CMTimeAdd(stamp, offset)
+        guard abs(CMTimeSubtract(time, CMClockGetTime(hostClock)).seconds) < 3,
+              lastMetaTime.map({ time > $0 }) ?? true else { return }
+        lastMetaTime = time
+        if audioConverter?.inputFormat != buffer.format {
+            audioConverter = AVAudioConverter(from: buffer.format, to: audioOutFormat)
+        }
+        handleMic(buffer, timestamp: time)
+    }
+
+    func start(useMeta: Bool = false) throws {
         guard !isRecording else { return }
 
         let dir = FileManager.default.temporaryDirectory
@@ -138,7 +153,10 @@ final class SessionRecorder: ObservableObject {
         playbackSourceFormat = nil
         playbackConvertLock.unlock()
 
-        try startMic()
+        metaMic = useMeta
+        videoOffset = nil
+        lastMetaTime = nil
+        if !metaMic { try startMic() }
 
         DispatchQueue.main.async { self.isRecording = true }
         NSLog("[Recorder] Started → %@", url.lastPathComponent)
@@ -154,9 +172,11 @@ final class SessionRecorder: ObservableObject {
             NotificationCenter.default.removeObserver(observer)
             configObserver = nil
         }
-        audioEngine.inputNode.removeTap(onBus: 0)
-        audioEngine.stop()
-
+        if !metaMic {
+            audioEngine.inputNode.removeTap(onBus: 0)
+            audioEngine.stop()
+        }
+        metaMic = false
         DispatchQueue.main.async { self.isRecording = false }
 
         writerQueue.async {
@@ -271,7 +291,13 @@ final class SessionRecorder: ObservableObject {
     func appendVideoSampleBuffer(_ sampleBuffer: CMSampleBuffer) {
         guard isRecording else { return }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let now = CMClockGetTime(hostClock)
+        var clockTime = CMClockGetTime(hostClock)
+        let stamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        if metaMic && stamp.isNumeric {
+            if videoOffset == nil { videoOffset = CMTimeSubtract(clockTime, stamp) }
+            if let offset = videoOffset { clockTime = CMTimeAdd(stamp, offset) }
+        }
+        let now = clockTime
         writerQueue.async {
             self.handleVideo(pixelBuffer: pixelBuffer, now: now)
         }
@@ -581,9 +607,8 @@ final class SessionRecorder: ObservableObject {
         }
     }
 
-    private func handleMic(_ buffer: AVAudioPCMBuffer) {
-        // Stamp at arrival on the shared host clock so audio lines up with video.
-        let now = CMClockGetTime(hostClock)
+    private func handleMic(_ buffer: AVAudioPCMBuffer, timestamp: CMTime? = nil) {
+        let now = timestamp ?? CMClockGetTime(hostClock)
         guard let converter = audioConverter else { return }
 
         let ratio = audioOutFormat.sampleRate / buffer.format.sampleRate

@@ -11,6 +11,9 @@ sha256sum --check edith-relay.sha256
 backup=$(mktemp "$target.previous.XXXXXXXX")
 cp -p "$target" "$backup"
 echo "Sauvegarde du relais : $backup"
+unit=/etc/systemd/system/edith-relay.service
+test -f "$unit"
+cp -p "$unit" "$backup.service"
 stage=$(mktemp "$target.next.XXXXXXXX")
 install -m 755 edith-relay "$stage"
 rollback() {
@@ -18,10 +21,16 @@ rollback() {
   echo "Échec de la mise à jour. Restauration du relais précédent."
   cp -p "$backup" "$stage"
   mv -f "$stage" "$target"
+  cp -p "$backup.service" "$unit"
+  systemctl daemon-reload
   systemctl restart edith-relay
   exit 1
 }
 trap rollback ERR
+if ! grep -Fxq 'StateDirectory=edith-relay' "$unit"; then
+  sed -i '/^\[Service\]$/a StateDirectory=edith-relay\nStateDirectoryMode=0700' "$unit"
+  systemctl daemon-reload
+fi
 mv -f "$stage" "$target"
 systemctl restart edith-relay
 sleep 2
@@ -37,7 +46,7 @@ for secret, route, expected in [(False, 'capabilities',401),(True,'capabilities'
     try:
         with client.open(request.Request('http://127.0.0.1:8643/v1/'+route,headers=headers),timeout=4) as response:
             status = response.status
-            if expected == 200 and json.load(response).get('edith') != '3':
+            if expected == 200 and json.load(response).get('version') != '3.1':
                 raise SystemExit(1)
     except error.HTTPError as ex:
         status = ex.code

@@ -75,6 +75,8 @@
     </array>
 
     <!-- Background Modes -->
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array><string>edith.missions</string></array>
     <key>UIBackgroundModes</key>
     <array>
         <string>audio</string>
@@ -145,6 +147,8 @@
     </dict>
 
     <!-- Wearables Device Access Toolkit configuration -->
+    <key>WiFiAwareServices</key>
+    <dict><key>_meta-datax._tcp</key><dict><key>Subscribable</key><dict/></dict></dict>
     <key>MWDAT</key>
     <dict>
         <key>MetaAppID</key>
