@@ -1150,7 +1150,7 @@ final class VoiceAgentViewModel: ObservableObject {
         isResettingLiveConversation = true
         defer { isResettingLiveConversation = false }
 
-        await GemmaLocalService.shared.interrupt()
+        GemmaLocalService.shared.interrupt()
         GemmaLocalService.shared.invalidateRoutingCache()
 
         if settingsManager.settings.aiBackend == .hermes,

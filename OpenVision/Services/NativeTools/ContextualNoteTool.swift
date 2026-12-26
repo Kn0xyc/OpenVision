@@ -166,22 +166,27 @@ final class LocationHelper: NSObject, CLLocationManagerDelegate {
     func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {}
 
     /// Completion-handler geocode with a hard 3s timeout (cancels the geocode) so it can never hang.
+    @MainActor
     private static func reverseGeocode(_ loc: CLLocation) async -> String? {
         await withCheckedContinuation { (c: CheckedContinuation<String?, Never>) in
-            let geocoder = CLGeocoder()
             let once = GeocodeResume(c)
-            geocoder.reverseGeocodeLocation(loc) { placemarks, _ in
-                once.resume(placemarks?.first?.name ?? placemarks?.first?.subLocality ?? placemarks?.first?.locality)
+            once.geocoder.reverseGeocodeLocation(loc) { placemarks, _ in
+                let place = placemarks?.first
+                let name = place?.name ?? place?.subLocality ?? place?.locality
+                Task { @MainActor in once.resume(name) }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                geocoder.cancelGeocode(); once.resume(nil)
+                once.resume(nil)
+                once.geocoder.cancelGeocode()
             }
         }
     }
 }
 
 /// Resumes a continuation exactly once (the geocode completion and the timeout race on the main queue).
+@MainActor
 private final class GeocodeResume {
+    let geocoder = CLGeocoder()
     private var cont: CheckedContinuation<String?, Never>?
     init(_ c: CheckedContinuation<String?, Never>) { cont = c }
     func resume(_ s: String?) {

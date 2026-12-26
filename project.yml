@@ -53,10 +53,7 @@ targets:
       - path: OpenVision
         excludes:
           - "**/*.example"
-    resources:
-      - path: OpenVision/Resources
-        excludes:
-          - "**/*.plist"
+          - "Resources/Info.plist"
     settings:
       base:
         INFOPLIST_FILE: OpenVision/Resources/Info.plist
