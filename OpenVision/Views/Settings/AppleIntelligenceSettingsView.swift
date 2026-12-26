@@ -14,26 +14,26 @@ struct AppleIntelligenceSettingsView: View {
                 HStack {
                     Image(systemName: status == nil ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(status == nil ? .green : .orange)
-                    Text(status == nil ? "Ready" : "Unavailable")
+                    Text(status == nil ? "Disponible" : "Indisponible")
                         .foregroundStyle(status == nil ? .green : .orange)
                 }
                 if let status {
                     Text(status).font(.caption).foregroundStyle(.secondary)
                 }
             } header: {
-                Text("Status")
+                Text("État")
             } footer: {
-                Text("Apple's on-device model — private, offline, no download and no API cost. Requires iOS 26+ on an Apple-Intelligence device (iPhone 15 Pro and newer).")
+                Text("Le modèle d’Apple fonctionne sur ton appareil.")
             }
 
             Section {
-                Label("Private & on-device — nothing leaves your phone", systemImage: "lock.fill")
-                Label("No multi-GB download — managed by iOS", systemImage: "internaldrive")
-                Label("Text only — camera commands use a cloud backend", systemImage: "text.bubble")
+                Label("Traitement local et privé", systemImage: "lock.fill")
+                Label("Aucun téléchargement manuel de plusieurs Go. iOS gère le modèle.", systemImage: "internaldrive")
+                Label("Texte uniquement. Les commandes de la caméra utilisent une IA en ligne.", systemImage: "text.bubble")
             } header: {
-                Text("About")
+                Text("À propos")
             } footer: {
-                Text("Supports the same hands-free commands as Local Gemma: face recognition and web search, routed on-device.")
+                Text("Comme Gemma en local, ce moteur oriente les commandes de reconnaissance faciale et de recherche en ligne sur l’appareil.")
             }
         }
         .navigationTitle("Apple Intelligence")

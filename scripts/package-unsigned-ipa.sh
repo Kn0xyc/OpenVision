@@ -78,6 +78,13 @@ trap cleanup EXIT
 mkdir -p "$STAGE/Payload"
 cp -R "$APP_PATH" "$STAGE/Payload/"
 
+# Finder/zip converts non-writable SDK binaries into DOS read-only entries.
+# Only touch the staged copy: iLoader must be able to sign both frameworks.
+for name in MWDATCamera MWDATCore; do
+  binary="$STAGE/Payload/OpenVision.app/Frameworks/$name.framework/$name"
+  test -f "$binary" && test ! -L "$binary" || { echo "Missing binary: $name"; exit 1; }
+  chmod u+w "$binary"
+done
 IPA_PATH="$OUT_DIR/$IPA_NAME"
 rm -f "$IPA_PATH"
 # AltStore requires Payload/<App>.app at the zip root. Prefer zip(1): ditto -c -k on a
@@ -100,6 +107,10 @@ import zipfile, sys
 ipa = "$IPA_PATH"
 with zipfile.ZipFile(ipa) as z:
     names = z.namelist()
+    for name in ("MWDATCamera", "MWDATCore"):
+        entry = z.getinfo(f"Payload/OpenVision.app/Frameworks/{name}.framework/{name}")
+        if entry.external_attr & 1 or not ((entry.external_attr >> 16) & 0o200):
+            sys.exit(f"Read-only binary: {name}")
 has_app = any(n.startswith("Payload/OpenVision.app/") for n in names)
 print(f"ipa_entries={len(names)} has_OpenVision_app={has_app}")
 if not has_app:

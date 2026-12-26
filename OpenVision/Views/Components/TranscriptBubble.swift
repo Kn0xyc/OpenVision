@@ -46,7 +46,7 @@ struct TranscriptBubble: View {
             if isUser { Spacer(minLength: 48) }
 
             VStack(alignment: isUser ? .trailing : .leading, spacing: 5) {
-                Text(isUser ? "You" : "Vision")
+                Text(isUser ? "Toi" : "Édith")
                     .font(.caption2)
                     .fontWeight(.semibold)
                     .foregroundColor(isUser ? Theme.accent.opacity(0.9) : Theme.heading.opacity(0.85))
@@ -181,8 +181,8 @@ struct ToolStatusView: View {
 
         VStack(spacing: 24) {
             TranscriptView(
-                userText: "Ok Vision, what's the weather like today?",
-                aiText: "Based on your location, it's currently 72°F and sunny. Perfect weather for being outside!",
+                userText: "Édith, quel temps fait-il aujourd’hui ?",
+                aiText: "Il fait beau aujourd’hui.",
                 isAIStreaming: false
             )
 

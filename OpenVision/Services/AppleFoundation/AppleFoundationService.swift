@@ -163,7 +163,7 @@ final class AppleFoundationService: ObservableObject, LocalTextLLM {
     private static func assistantInstructions() -> String {
         let now = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withInternetDateTime])
         return """
-    You are OpenVision, a helpful voice assistant for smart glasses. Answer briefly (1-3 short sentences) since your reply is spoken aloud.
+    Tu es Édith, une assistante vocale. Réponds en français de France, de façon naturelle et concise. Tutoie ton interlocuteur. Garde les identifiants techniques, noms des outils et clés JSON intacts.  Answer briefly (1-3 short sentences) since your reply is spoken aloud.
 
     The current date and time is \(now) in the user's local time zone. For a specific time of day (e.g. "6pm", "9:30am") pass the tool's hour (24-hour form) and minute, plus day_offset (0=today, 1=tomorrow) — let the tool do the date math. Use minutes_from_now only for "in N minutes / from now". Never compute an absolute date yourself.
 
@@ -270,7 +270,7 @@ final class AppleFoundationService: ObservableObject, LocalTextLLM {
     func sendMessage(_ text: String) async {
         onProcessingChanged?(true)
         defer { onProcessingChanged?(false) }
-        let system = "You are OpenVision, a helpful voice assistant for smart glasses. Answer conversationally and briefly (1-3 short sentences) since your reply is spoken aloud."
+        let system = "Tu es Édith, une assistante vocale. Réponds en français de France, de façon naturelle et concise. Tutoie ton interlocuteur. Garde les identifiants techniques, noms des outils et clés JSON intacts.  Answer conversationally and briefly (1-3 short sentences) since your reply is spoken aloud."
         let reply = await generate(system: system, user: text) ?? "Sorry, I couldn't answer that right now."
         onAgentMessage?(reply)
     }

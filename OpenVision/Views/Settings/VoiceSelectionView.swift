@@ -22,13 +22,13 @@ struct VoiceSelectionView: View {
             // System Default Option
             Section {
                 voiceRow(
-                    name: "System Default",
+                    name: "Voix du système",
                     quality: nil,
                     identifier: nil,
                     isSelected: settingsManager.settings.selectedVoiceIdentifier == nil
                 )
             } footer: {
-                Text("Uses the default voice from iOS Settings → Accessibility → Spoken Content")
+                Text("Utilise la voix française d’iOS.")
             }
 
             // Premium Voices
@@ -44,9 +44,9 @@ struct VoiceSelectionView: View {
                         )
                     }
                 } header: {
-                    Text("Premium Voices")
+                    Text("Voix premium")
                 } footer: {
-                    Text("Highest quality, most natural sounding")
+                    Text("Qualité maximale et voix plus naturelles")
                 }
             }
 
@@ -63,9 +63,9 @@ struct VoiceSelectionView: View {
                         )
                     }
                 } header: {
-                    Text("Enhanced Voices")
+                    Text("Voix améliorées")
                 } footer: {
-                    Text("Better quality than default")
+                    Text("Qualité supérieure à la voix standard")
                 }
             }
 
@@ -82,7 +82,7 @@ struct VoiceSelectionView: View {
                         )
                     }
                 } header: {
-                    Text("Default Voices")
+                    Text("Voix standard")
                 }
             }
 
@@ -90,17 +90,17 @@ struct VoiceSelectionView: View {
             Section {
                 Link(destination: URL(string: "App-prefs:ACCESSIBILITY&path=SPEECH")!) {
                     HStack {
-                        Label("Download More Voices", systemImage: "square.and.arrow.down")
+                        Label("Télécharger d’autres voix", systemImage: "square.and.arrow.down")
                         Spacer()
                         Image(systemName: "arrow.up.right.square")
                             .foregroundColor(.secondary)
                     }
                 }
             } footer: {
-                Text("Download premium and enhanced voices in iOS Settings → Accessibility → Spoken Content → Voices")
+                Text("Les voix améliorées et premium sont disponibles dans les réglages d’accessibilité d’iOS.")
             }
         }
-        .navigationTitle("TTS Voice")
+        .navigationTitle("Voix de synthèse")
         .onAppear {
             loadVoices()
         }
@@ -155,7 +155,7 @@ struct VoiceSelectionView: View {
     // MARK: - Actions
 
     private func loadVoices() {
-        voices = TTSService.availableVoices(for: "en")
+        voices = TTSService.availableVoices(for: "fr")
     }
 
     private func selectVoice(identifier: String?) {
@@ -166,13 +166,13 @@ struct VoiceSelectionView: View {
         isTestingVoice = true
         testingVoiceId = identifier
 
-        let utterance = AVSpeechUtterance(string: "Hello! This is how I sound. I'm your AI assistant.")
+        let utterance = AVSpeechUtterance(string: "Bonjour, je suis Édith. Voici un aperçu de ma voix.")
 
         if let identifier = identifier,
            let voice = AVSpeechSynthesisVoice(identifier: identifier) {
             utterance.voice = voice
         } else {
-            utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+            utterance.voice = AVSpeechSynthesisVoice(language: "fr-FR")
         }
 
         let synthesizer = AVSpeechSynthesizer()

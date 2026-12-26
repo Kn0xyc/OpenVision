@@ -25,10 +25,10 @@ struct GlassesSettingsView: View {
                     HStack {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundColor(.green)
-                        Text("Registered")
+                        Text("Enregistré")
                             .foregroundColor(.green)
                         Spacer()
-                        Button("Unregister") {
+                        Button("Dissocier") {
                             showingUnregisterConfirmation = true
                         }
                         .foregroundColor(.red)
@@ -36,7 +36,7 @@ struct GlassesSettingsView: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Register with Meta AI app to access your glasses")
+                        Text("Enregistre OpenVision dans Meta AI pour accéder à tes lunettes.")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
 
@@ -48,10 +48,10 @@ struct GlassesSettingsView: View {
                                 if isRegistering {
                                     ProgressView()
                                         .padding(.trailing, 8)
-                                    Text("Opening Meta AI...")
+                                    Text("Ouverture de Meta AI…")
                                 } else {
                                     Image(systemName: "person.badge.plus")
-                                    Text("Register App")
+                                    Text("Enregistrer l’app")
                                 }
                                 Spacer()
                             }
@@ -71,16 +71,16 @@ struct GlassesSettingsView: View {
                     }
                 }
             } header: {
-                Text("Registration")
+                Text("Enregistrement")
             } footer: {
-                Text("Registration opens the Meta AI app where you'll grant OpenVision access to your glasses.")
+                Text("Meta AI va s’ouvrir pour te permettre d’autoriser OpenVision à accéder à tes lunettes.")
             }
 
             // Device Status Section
             if glassesManager.isRegistered {
                 Section {
                     HStack {
-                        Text("Connected Devices")
+                        Text("Appareils connectés")
                         Spacer()
                         Text("\(glassesManager.connectedDeviceCount)")
                             .foregroundColor(.secondary)
@@ -88,7 +88,7 @@ struct GlassesSettingsView: View {
 
                     if let device = glassesManager.connectedDevice {
                         HStack {
-                            Text("Active Device")
+                            Text("Appareil actif")
                             Spacer()
                             Text(device)
                                 .foregroundColor(.secondary)
@@ -96,7 +96,7 @@ struct GlassesSettingsView: View {
                     }
 
                     HStack {
-                        Text("Streaming")
+                        Text("Diffusion")
                         Spacer()
                         if glassesManager.isStreaming {
                             HStack(spacing: 4) {
@@ -112,7 +112,7 @@ struct GlassesSettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Device Status")
+                    Text("État de l’appareil")
                 }
 
                 // Camera Controls
@@ -122,7 +122,7 @@ struct GlassesSettingsView: View {
                             await glassesManager.startStreaming()
                         }
                     } label: {
-                        Label("Start Camera Stream", systemImage: "video")
+                        Label("Démarrer la caméra", systemImage: "video")
                     }
                     .disabled(glassesManager.isStreaming)
 
@@ -135,11 +135,11 @@ struct GlassesSettingsView: View {
                             do {
                                 try await Wearables.shared.openDATGlassesAppUpdate()
                             } catch {
-                                glassesManager.errorMessage = "Glasses app update hand-off failed: \(error.localizedDescription)"
+                                glassesManager.errorMessage = "Impossible de lancer la mise à jour des lunettes. \(error.localizedDescription)"
                             }
                         }
                     } label: {
-                        Label("Install/Update Glasses App", systemImage: "arrow.down.circle")
+                        Label("Installer ou mettre à jour l’app des lunettes", systemImage: "arrow.down.circle")
                     }
 
                     Button {
@@ -147,7 +147,7 @@ struct GlassesSettingsView: View {
                             await glassesManager.stopStreaming()
                         }
                     } label: {
-                        Label("Stop Camera Stream", systemImage: "video.slash")
+                        Label("Arrêter la caméra", systemImage: "video.slash")
                     }
                     .disabled(!glassesManager.isStreaming)
 
@@ -156,13 +156,13 @@ struct GlassesSettingsView: View {
                             await glassesManager.capturePhoto()
                         }
                     } label: {
-                        Label("Capture Photo", systemImage: "camera")
+                        Label("Prendre une photo", systemImage: "camera")
                     }
                     .disabled(!glassesManager.isStreaming)
                 } header: {
-                    Text("Camera Controls")
+                    Text("Commandes de la caméra")
                 } footer: {
-                    Text("Use camera controls to test glasses connectivity.")
+                    Text("Teste la caméra des lunettes avec ces commandes.")
                 }
             }
 
@@ -170,7 +170,7 @@ struct GlassesSettingsView: View {
             Section {
                 Link(destination: URL(string: "https://developer.meta.com/docs/wearables")!) {
                     HStack {
-                        Text("Meta Wearables Documentation")
+                        Text("Documentation Meta Wearables")
                         Spacer()
                         Image(systemName: "arrow.up.right.square")
                             .foregroundColor(.secondary)
@@ -180,29 +180,29 @@ struct GlassesSettingsView: View {
                 NavigationLink {
                     TroubleshootingView()
                 } label: {
-                    Text("Troubleshooting")
+                    Text("Dépannage")
                 }
             } header: {
-                Text("Help")
+                Text("Aide")
             }
         }
-        .navigationTitle("Glasses")
+        .navigationTitle("Lunettes")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(
-            "Unregister Glasses",
+            "Dissocier les lunettes",
             isPresented: $showingUnregisterConfirmation,
             titleVisibility: .visible
         ) {
-            Button("Unregister", role: .destructive) {
+            Button("Dissocier", role: .destructive) {
                 Task {
                     await glassesManager.unregister()
                 }
             }
-            Button("Cancel", role: .cancel) {}
+            Button("Annuler", role: .cancel) {}
         } message: {
-            Text("This will disconnect your glasses from OpenVision. You'll need to re-register to use them again.")
+            Text("Les lunettes seront déconnectées d’OpenVision. Tu devras les enregistrer de nouveau pour les utiliser.")
         }
-        .alert("Error", isPresented: .constant(glassesManager.errorMessage != nil)) {
+        .alert("Erreur", isPresented: .constant(glassesManager.errorMessage != nil)) {
             Button("OK") {
                 glassesManager.errorMessage = nil
             }
@@ -240,37 +240,37 @@ struct GlassesSettingsView: View {
 struct TroubleshootingView: View {
     var body: some View {
         List {
-            Section("Registration Issues") {
+            Section("Problèmes d’enregistrement") {
                 TroubleshootingItem(
-                    title: "Meta AI app not opening",
-                    solution: "Make sure Meta AI app is installed and you're signed in."
+                    title: "Meta AI ne s’ouvre pas",
+                    solution: "Vérifie que Meta AI est installée et à jour."
                 )
                 TroubleshootingItem(
-                    title: "Registration fails",
-                    solution: "Enable Developer Mode in Meta AI app settings, then try again."
+                    title: "Échec de l’enregistrement",
+                    solution: "Active le mode développeur dans Meta AI et réessaie."
                 )
                 TroubleshootingItem(
-                    title: "App not appearing in Meta AI",
-                    solution: "Check that your Meta App ID is correctly configured."
+                    title: "OpenVision n’apparaît pas dans Meta AI",
+                    solution: "Vérifie l’identifiant de l’application Meta et le mode développeur."
                 )
             }
 
-            Section("Connection Issues") {
+            Section("Problèmes de connexion") {
                 TroubleshootingItem(
-                    title: "No devices found",
-                    solution: "Ensure your glasses are paired with your iPhone via Bluetooth."
+                    title: "Aucun appareil détecté",
+                    solution: "Vérifie que tes lunettes sont allumées et jumelées à Meta AI."
                 )
                 TroubleshootingItem(
-                    title: "Streaming not starting",
-                    solution: "Close other apps that might be using the glasses camera."
+                    title: "La diffusion ne démarre pas",
+                    solution: "Ferme les autres apps susceptibles d’utiliser la caméra."
                 )
                 TroubleshootingItem(
-                    title: "Poor video quality",
-                    solution: "Make sure you have good lighting and stable Bluetooth connection."
+                    title: "Qualité vidéo insuffisante",
+                    solution: "Vérifie l’éclairage et la connexion des lunettes."
                 )
             }
         }
-        .navigationTitle("Troubleshooting")
+        .navigationTitle("Dépannage")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

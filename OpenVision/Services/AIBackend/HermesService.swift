@@ -54,7 +54,7 @@ final class HermesService: ObservableObject {
             // "Ok Vision, slash usage": Hermes' slash commands, through the gateway.
             let reply = settings.hermesAuthMode == .password
                 ? try await HermesGatewayClient.shared.runSlash(command)
-                : "Slash commands need the Username and Password connection to Hermes."
+                : "Les commandes slash nécessitent la connexion Hermes avec identifiant et mot de passe."
             let spoken = ChatGPTSubscription.capForSpeech(reply)
             ConversationContext.shared.record(user: text, assistant: spoken)
             onAgentMessage?(spoken)
@@ -139,10 +139,10 @@ final class HermesService: ObservableObject {
     /// Why app sign-in won't work for this /api/status, or nil if it will.
     nonisolated static func appSignInProblem(status: [String: Any]) -> String? {
         guard status["auth_required"] as? Bool == true else {
-            return "this web UI has no login (it's only reachable on the server itself). Bind it to a reachable address with a username and password."
+            return "Cette interface est réservée au serveur. Configure une connexion authentifiée accessible via le VPN."
         }
         guard (status["auth_flows"] as? [String])?.contains("native_pkce") == true else {
-            return "this Hermes version doesn't support signing in from apps. Update Hermes."
+            return "Cette version de Hermes ne prend pas en charge les connexions depuis une application. Mets Hermes à jour."
         }
         return nil
     }
@@ -211,10 +211,10 @@ final class HermesService: ObservableObject {
 
     /// Fallback for a Hermes gateway without the "voice-live" surface: prompt.submit has no
     /// system prompt, so the voice instructions ride along with each prompt instead.
-    nonisolated static let voicePreamble = "(Spoken through OpenVision smart glasses: reply in 1-3 short sentences, no markdown.) "
+    nonisolated static let voicePreamble = "(Tu es Édith. Réponds en français, en une à trois phrases brèves, sans mise en forme.) "
 
     nonisolated static func systemPrompt(custom: String) -> String {
-        var parts = ["The user is talking to you through OpenVision, a voice assistant on smart glasses. "
+        var parts = ["Tu es Édith, une assistante vocale. Réponds en français de France, de façon naturelle et concise. Tutoie ton interlocuteur. Garde les identifiants techniques, noms des outils et clés JSON intacts. The user is talking to you through OpenVision, a voice assistant on smart glasses. "
             + "Your reply is spoken aloud: answer conversationally in 1-3 short sentences, with no "
             + "markdown, lists or links. If they share a photo, it's what they're looking at."]
         let custom = custom.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -228,10 +228,10 @@ final class HermesService: ObservableObject {
 
         var errorDescription: String? {
             switch self {
-            case .notConfigured: return "Hermes isn't configured. Add your server and sign in, or an API key, in Settings → Hermes."
-            case .badURL: return "That isn't a server address. Enter one like hermes.example.com or 100.88.1.2:8642."
-            case .unauthorized: return "The server rejected the API key. Use the API_SERVER_KEY from your Hermes server."
-            case .notHermes: return "That address answered, but it isn't a Hermes API server."
+            case .notConfigured: return "Configure ton accès Hermes dans les réglages."
+            case .badURL: return "Adresse du serveur incorrecte. Vérifie le nom, le port et le protocole."
+            case .unauthorized: return "Clé refusée. Vérifie la clé API_SERVER_KEY du serveur Hermes."
+            case .notHermes: return "Cette adresse ne correspond pas à un serveur API Hermes."
             case .server(let detail): return "Hermes: \(detail)"
             }
         }

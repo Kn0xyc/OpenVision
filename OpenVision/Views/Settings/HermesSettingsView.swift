@@ -26,7 +26,7 @@ struct HermesSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Connect With", selection: $authMode) {
+                Picker("Mode de connexion", selection: $authMode) {
                     ForEach(HermesAuthMode.allCases) { mode in
                         ConnectMethodRow(title: mode.displayName, summary: mode.summary, icon: mode.icon).tag(mode)
                     }
@@ -34,9 +34,13 @@ struct HermesSettingsView: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
             } header: {
-                Text("Connect With")
+                Text("Mode de connexion")
             }
 
+            Section("Serveur privé · llm-server") {
+                Text("Utilise l’adresse HTTPS de la passerelle Édith pour l’accès à distance. Ne publie pas la console Hermes. Pour les commandes vocales de la passerelle, choisis Identifiant et mot de passe. Le mode clé API accepte les demandes en langage naturel.")
+                Text("Exemple : « Édith, slash usage ». Les actions soumises à confirmation par Hermes demandent une réponse explicite.")
+            }
             switch authMode {
             case .apiKey: apiKeySections
             case .password: passwordSections
@@ -45,22 +49,22 @@ struct HermesSettingsView: View {
             Section {
                 Link(destination: URL(string: "https://github.com/NousResearch/hermes-agent/blob/main/website/docs/user-guide/features/api-server.md")!) {
                     HStack {
-                        Text("Hermes API Server Guide")
+                        Text("Guide du serveur API Hermes")
                         Spacer()
                         Image(systemName: "arrow.up.right.square").foregroundColor(.secondary)
                     }
                 }
                 Link(destination: URL(string: "https://github.com/NousResearch/hermes-agent/blob/main/website/docs/user-guide/features/web-dashboard.md")!) {
                     HStack {
-                        Text("Hermes Web UI Guide")
+                        Text("Guide de l’interface web Hermes")
                         Spacer()
                         Image(systemName: "arrow.up.right.square").foregroundColor(.secondary)
                     }
                 }
             } header: {
-                Text("Help")
+                Text("Aide")
             } footer: {
-                Text("Hermes answers with its own tools, memory and skills; replies are spoken briefly.")
+                Text("Hermes utilise ses outils, sa mémoire et ses compétences. Ses réponses vocales sont courtes.")
             }
         }
         .navigationTitle("Hermes")
@@ -68,7 +72,7 @@ struct HermesSettingsView: View {
         .onDisappear { saveSettings() }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { saveSettings(); dismiss() }
+                Button("Enregistrer") { saveSettings(); dismiss() }
             }
         }
     }
@@ -78,20 +82,20 @@ struct HermesSettingsView: View {
     @ViewBuilder
     private var apiKeySections: some View {
         Section {
-            TextField("hermes.example.com", text: $serverURL)
+            TextField("URL HTTPS de la passerelle Hermes", text: $serverURL)
                 .autocapitalization(.none)
                 .autocorrectionDisabled()
                 .keyboardType(.URL)
                 .onChange(of: serverURL) { _, _ in testState = .idle }
         } header: {
-            Text("Server")
+            Text("Serveur")
         } footer: {
             if HermesService.isUnencryptedRemote(serverURL) {
-                Label("This address isn't encrypted. Your API key would cross the internet in plain text, and it gives access to Hermes' tools, including the terminal. Use https or a Tailscale address.",
+                Label("Cette adresse n’est pas chiffrée. Ta clé API circulerait en clair sur Internet et donne accès aux outils Hermes, y compris au terminal. Utilise HTTPS ou une adresse Tailscale.",
                       systemImage: "exclamationmark.triangle.fill")
                     .foregroundColor(.orange).font(.caption)
             } else {
-                Text("Your Hermes API server. Add /p/<profile> for a named profile.")
+                Text("Adresse de ton serveur API Hermes. Ajoute /p/<profil> pour choisir un profil.")
             }
         }
 
@@ -101,9 +105,9 @@ struct HermesSettingsView: View {
                 .autocorrectionDisabled()
                 .onChange(of: apiKey) { _, _ in testState = .idle }
         } header: {
-            Text("API Key")
+            Text("Clé API")
         } footer: {
-            Text("The API_SERVER_KEY from your server's ~/.hermes/.env.")
+            Text("Clé API_SERVER_KEY du fichier ~/.hermes/.env de ton serveur.")
         }
 
         Section {
@@ -111,7 +115,7 @@ struct HermesSettingsView: View {
                 Task { await testConnection() }
             } label: {
                 HStack {
-                    Text("Test Connection")
+                    Text("Tester la connexion")
                     Spacer()
                     if testState == .testing { ProgressView() }
                 }
@@ -120,7 +124,7 @@ struct HermesSettingsView: View {
         } footer: {
             switch testState {
             case .ok(let model):
-                Label("Connected to \(model)", systemImage: "checkmark.circle.fill")
+                Label("Connexion à \(model) établie", systemImage: "checkmark.circle.fill")
                     .foregroundColor(.green).font(.caption)
             case .failed(let message):
                 Label(message, systemImage: "exclamationmark.triangle.fill")
@@ -137,34 +141,34 @@ struct HermesSettingsView: View {
     @ViewBuilder
     private var passwordSections: some View {
         Section {
-            TextField("hermes.example.com", text: $dashboardURL)
+            TextField("Adresse privée du tableau de bord", text: $dashboardURL)
                 .autocapitalization(.none)
                 .autocorrectionDisabled()
                 .keyboardType(.URL)
                 .disabled(isSignedIn)
         } header: {
-            Text("Web UI Address")
+            Text("Adresse de l’interface web")
         } footer: {
             if HermesService.isUnencryptedRemote(dashboardURL) {
-                Label("This address isn't encrypted, so signing in is turned off. Use https or a Tailscale address: Hermes' web UI login is meant for a trusted network or VPN.",
+                Label("Connexion désactivée car cette adresse n’est pas chiffrée. Utilise HTTPS ou une adresse Tailscale sur un réseau de confiance ou un VPN.",
                       systemImage: "exclamationmark.triangle.fill")
                     .foregroundColor(.orange).font(.caption)
             } else {
-                Text("The address of your Hermes web UI (hermes dashboard). Sign out to change it.")
+                Text("Adresse du tableau de bord Hermes. Déconnecte-toi pour la modifier.")
             }
         }
 
         Section {
             if isSignedIn {
-                Label("Signed in to Hermes", systemImage: "checkmark.circle.fill")
+                Label("Connecté à Hermes", systemImage: "checkmark.circle.fill")
                     .foregroundColor(.green)
-                Button("Sign Out", role: .destructive) { signOut() }
+                Button("Se déconnecter", role: .destructive) { signOut() }
             } else {
                 Button {
                     Task { await signIn() }
                 } label: {
                     HStack {
-                        Text("Sign in to Hermes")
+                        Text("Se connecter à Hermes")
                         Spacer()
                         if isSigningIn { ProgressView() }
                     }
@@ -172,13 +176,13 @@ struct HermesSettingsView: View {
                 .disabled(isSigningIn || HermesDashboard.base(from: dashboardURL) == nil)
             }
         } header: {
-            Text("Account")
+            Text("Compte")
         } footer: {
             if let signInError {
                 Label(signInError, systemImage: "exclamationmark.triangle.fill")
                     .foregroundColor(.orange).font(.caption)
             } else {
-                Text("You sign in on your Hermes login page with its username and password; OpenVision only keeps the tokens Hermes issues, in the Keychain. Approvals Hermes asks for are read out, and you answer yes or no. Requests for passwords or secrets are always declined.")
+                Text("Saisis tes identifiants sur la page Hermes. OpenVision conserve uniquement les jetons dans le trousseau. Les demandes de confirmation sont lues à voix haute. Réponds par oui ou non. Les demandes de mots de passe et de secrets sont refusées.")
             }
         }
     }

@@ -28,19 +28,19 @@ enum AIBackendType: String, Codable, CaseIterable {
     var description: String {
         switch self {
         case .openClaw:
-            return "Wake word activation, 56+ tools, task execution"
+            return "Activation vocale, plus de 56 outils et exécution de tâches"
         case .geminiLive:
-            return "Real-time voice + vision, continuous conversation"
+            return "Voix et vision en temps réel, conversation continue"
         case .openAI:
-            return "GPT — cloud text + vision (API key or ChatGPT subscription)"
+            return "GPT en ligne, texte et images avec clé API ou abonnement ChatGPT"
         case .grok:
-            return "xAI Grok — cloud text + vision (API key or SuperGrok)"
+            return "Grok en ligne, texte et images avec clé API ou SuperGrok"
         case .hermes:
-            return "Your Hermes Agent server — its tools, memory and skills"
+            return "Ton serveur Hermes Agent, ses outils, sa mémoire et ses compétences"
         case .appleFoundation:
-            return "On-device Apple model — private, no download (iOS 26+)"
+            return "Modèle Apple privé sur l’appareil, sans installation manuelle (iOS 26 ou ultérieur)"
         case .localGemma:
-            return "On-device Gemma 4 — private, offline, no API cost"
+            return "Gemma 4 sur l’appareil, hors ligne et sans frais d’API"
         }
     }
 
@@ -66,15 +66,15 @@ enum OpenAIAuthMode: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var displayName: String {
         switch self {
-        case .apiKey: return "API Key"
-        case .chatGPTSubscription: return "ChatGPT Subscription"
+        case .apiKey: return "Clé API"
+        case .chatGPTSubscription: return "Abonnement ChatGPT"
         }
     }
     /// The trade-off, shown where the choice is made.
     var summary: String {
         switch self {
-        case .apiKey: return "Pay per use. Works with live video and OpenAI-compatible services."
-        case .chatGPTSubscription: return "Use your Plus or Pro plan. Text and photos; no live video."
+        case .apiKey: return "Paiement à l’usage, compatible avec la vidéo en direct et les services compatibles OpenAI."
+        case .chatGPTSubscription: return "Abonnement Plus ou Pro. Texte et photos, sans vidéo en direct."
         }
     }
     var icon: String {
@@ -94,15 +94,15 @@ enum GrokAuthMode: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var displayName: String {
         switch self {
-        case .apiKey: return "API Key"
-        case .superGrok: return "SuperGrok Subscription"
+        case .apiKey: return "Clé API"
+        case .superGrok: return "Abonnement SuperGrok"
         }
     }
     /// The trade-off, shown where the choice is made.
     var summary: String {
         switch self {
-        case .apiKey: return "Pay per use with xAI API credits."
-        case .superGrok: return "Use your SuperGrok plan. Text and photos."
+        case .apiKey: return "Paiement à l’usage avec des crédits xAI."
+        case .superGrok: return "Abonnement SuperGrok pour le texte et les photos."
         }
     }
     var icon: String {
@@ -122,15 +122,15 @@ enum HermesAuthMode: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var displayName: String {
         switch self {
-        case .apiKey: return "API Key"
-        case .password: return "Username & Password"
+        case .apiKey: return "Clé API"
+        case .password: return "Identifiant et mot de passe"
         }
     }
     /// The trade-off, shown where the choice is made.
     var summary: String {
         switch self {
-        case .apiKey: return "Hermes' API server. Stable and documented."
-        case .password: return "Sign in like the web UI. Uses the Desktop app's protocol, which can change between Hermes versions."
+        case .apiKey: return "Serveur API Hermes, stable et documenté."
+        case .password: return "Connexion via le protocole de l’application de bureau Hermes, susceptible d’évoluer."
         }
     }
     var icon: String {
@@ -150,10 +150,10 @@ enum TTSEngineType: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var displayName: String {
         switch self {
-        case .appleSystem: return "Apple (system voice)"
-        case .kokoro: return "Kokoro (natural, on-device)"
-        case .grok: return "Grok (natural, cloud)"
-        case .openAI: return "OpenAI (natural, cloud)"
+        case .appleSystem: return "Apple (voix du système)"
+        case .kokoro: return "Kokoro (sur l’appareil)"
+        case .grok: return "Grok (en ligne)"
+        case .openAI: return "OpenAI (en ligne)"
         }
     }
 }
@@ -265,8 +265,8 @@ struct AppSettings: Codable, Equatable {
 
     // MARK: - Voice Settings
 
-    /// Wake word phrase (default: "Ok Vision")
-    var wakeWord: String = "Ok Vision"
+    /// Wake word phrase (default: "Édith")
+    var wakeWord: String = "Édith"
 
     /// Whether wake word detection is enabled (OpenClaw mode only)
     var wakeWordEnabled: Bool = true
@@ -315,7 +315,7 @@ struct AppSettings: Codable, Equatable {
 
     /// Transcription language for meeting notes (a locale id such as "hi_IN", or "mul_IN" for
     /// Hinglish). Empty = the phone's language.
-    var meetingLanguage: String = MeetingLanguage.automatic
+    var meetingLanguage: String = "fr_FR"
 
     // MARK: - AI Customization
 

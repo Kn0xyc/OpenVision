@@ -26,25 +26,25 @@ struct AdditionalInstructionsView: View {
             // Character count
             HStack {
                 Spacer()
-                Text("\(instructions.count) characters")
+                Text("\(instructions.count) caractères")
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .padding()
             }
             .background(Color(.systemGroupedBackground))
         }
-        .navigationTitle("Custom Instructions")
+        .navigationTitle("Instructions personnalisées")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
+                Button("Enregistrer") {
                     saveInstructions()
                     dismiss()
                 }
             }
 
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") {
+                Button("Annuler") {
                     dismiss()
                 }
             }
@@ -56,7 +56,7 @@ struct AdditionalInstructionsView: View {
             VStack(spacing: 12) {
                 Divider()
 
-                Text("These instructions will be added to the AI assistant's system prompt. Use this to customize behavior, provide context about yourself, or set preferences.")
+                Text("Ces consignes complètent les instructions de l’assistante.")
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)

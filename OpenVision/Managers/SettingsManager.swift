@@ -59,7 +59,11 @@ final class SettingsManager: ObservableObject {
         settingsURL = documentsURL.appendingPathComponent("settings.json")
 
         // Load existing settings or create defaults, then the secrets from the Keychain
-        let fileSettings = Self.loadSettings(from: settingsURL)
+        var fileSettings = Self.loadSettings(from: settingsURL)
+        let previous = fileSettings.wakeWord.trimmingCharacters(in: .whitespacesAndNewlines)
+        if previous.isEmpty || previous.lowercased() == "ok vision" {
+            fileSettings.wakeWord = "Édith"
+        }
         for account in pendingDeletions where SettingsSecrets.write("", account: account) {
             pendingDeletions.remove(account)
         }

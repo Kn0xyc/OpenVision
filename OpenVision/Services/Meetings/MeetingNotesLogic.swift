@@ -10,6 +10,7 @@ enum MeetingNotesLogic {
 
     /// Phrases that start meeting notes. Deliberately not "take a note", which saves a quick note.
     static let startPhrases = [
+        "commence à prendre des notes", "prends des notes", "démarre la prise de notes", "transcris cette réunion", "mode réunion",
         "start taking notes", "start meeting notes", "take meeting notes", "start note taking",
         "start the meeting notes", "take notes for this meeting", "take notes of this meeting",
         "record this meeting", "record the meeting", "transcribe this meeting", "transcribe the meeting",
@@ -22,6 +23,7 @@ enum MeetingNotesLogic {
     /// Phrases that start a fresh conversation. Longer variants come first so the whole
     /// utterance can be checked without leaving a shorter phrase's prefix behind.
     static let newConversationPhrases = [
+        "nouvelle conversation", "change de sujet", "recommençons", "nouveau sujet",
         "let's change subject", "change the subject", "change subject",
         "let's start a new conversation", "start a new conversation", "start new conversation", "new conversation",
         "let's start a new topic", "start a new topic", "start new topic", "new topic",
@@ -32,6 +34,7 @@ enum MeetingNotesLogic {
 
     /// Phrases that end meeting notes, heard in the meeting transcript itself.
     static let stopPhrases = [
+        "arrête de prendre des notes", "arrête la prise de notes", "termine la prise de notes", "arrête les notes", "fin de la réunion",
         "stop taking notes", "stop the notes", "stop meeting notes", "stop the meeting notes",
         "stop note taking", "end meeting notes", "end the meeting notes", "finish taking notes",
         "stop transcribing", "stop recording the meeting", "end the meeting recording",
@@ -47,12 +50,13 @@ enum MeetingNotesLogic {
         let id = localeID.isEmpty ? Locale.current.identifier : localeID
         if id.hasPrefix("hi") { return "\"stop taking notes\" or \"नोट्स बंद करो\"" }
         if id == MeetingLanguage.mixedIndia { return "\"stop taking notes\" or \"notes band karo\"" }
+        if id.hasPrefix("fr") { return "« arrête de prendre des notes »" }
         return "\"stop taking notes\""
     }
 
     /// Words that don't change what a command means: the wake word and politeness.
     private static let commandFillers: Set<String> = [
-        "ok", "okay", "hey", "vision", "please", "now", "can", "you", "could", "would", "just",
+        "édith", "edith", "merci", "s’il", "s'il", "te", "plaît", "ok", "okay", "hey", "vision", "please", "now", "can", "you", "could", "would", "just",
         "go", "ahead", "and", "thanks", "thank", "ji", "abhi", "yaar",
     ]
 
@@ -104,7 +108,7 @@ enum MeetingNotesLogic {
         var before = String(text[..<range.lowerBound])
         // Drop a wake word said right before the stop phrase ("..., ok vision, stop taking notes").
         let wake = try? NSRegularExpression(
-            pattern: "[\\s,.!?।]*(ok(ay)?|hey|ओके|ओकेय|हे)?[\\s,]*(vision|विज़न|विजन)[\\s,.!?।]*$",
+            pattern: "[\\s,.!?।]*(ok(ay)?|hey|ओके|ओकेय|हे)?[\\s,]*(vision|[ée]dith|विज़न|विजन)[\\s,.!?।]*$",
             options: .caseInsensitive)
         if let wake {
             before = wake.stringByReplacingMatches(in: before, range: NSRange(before.startIndex..., in: before), withTemplate: "")
@@ -288,14 +292,14 @@ enum MeetingNotesLogic {
         if !s.overview.isEmpty, isMostlyLatin(s.overview) {
             parts.append(TextChunking.sentences(s.overview).first ?? s.overview)
         }
-        func count(_ n: Int, _ word: String) -> String { "\(n == 0 ? "no" : String(n)) \(word)\(n == 1 ? "" : "s")" }
-        var tally = "\(count(s.decisions.count, "decision")) and \(count(s.actionItems.count, "action item"))."
+        func count(_ n: Int, _ word: String) -> String { "\(String(n)) \(word)\(n <= 1 ? "" : "s")" }
+        var tally = "\(count(s.decisions.count, "décision")) et \(count(s.actionItems.count, "action"))."
         tally = tally.prefix(1).uppercased() + tally.dropFirst()
         parts.append(tally)
         if let first = s.actionItems.first {
-            parts.append("First action item: \(first.spoken).")
+            parts.append("Première action : \(first.spoken).")
         }
-        parts.append("The full notes are in the Meetings tab.")
+        parts.append("Les notes sont dans l’onglet Réunions.")
         return parts.joined(separator: " ")
     }
 }

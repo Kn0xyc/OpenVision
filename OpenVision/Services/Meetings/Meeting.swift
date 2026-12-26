@@ -44,7 +44,7 @@ struct Meeting: Codable, Identifiable, Equatable {
     /// The summary's title, or a dated fallback.
     var title: String {
         if let t = summary?.title, !t.isEmpty { return t }
-        return "Meeting, " + startedAt.formatted(date: .abbreviated, time: .shortened)
+        return "Réunion du " + startedAt.formatted(date: .abbreviated, time: .shortened)
     }
 
     /// The whole transcript as plain text, one segment per line.
@@ -112,10 +112,12 @@ enum MeetingLanguage {
     static let mixedIndia = "mul_IN"
 
     static let options: [Option] = [
-        Option(id: automatic, name: "Phone language"),
-        Option(id: "en_IN", name: "English (India)"),
-        Option(id: "en_US", name: "English (US)"),
-        Option(id: "en_GB", name: "English (UK)"),
+        Option(id: automatic, name: "Langue de l’iPhone"),
+        Option(id: "fr_FR", name: "Français (France)"),
+        Option(id: "fr_CA", name: "Français (Canada)"),
+        Option(id: "en_IN", name: "Anglais (Inde)"),
+        Option(id: "en_US", name: "Anglais (États-Unis)"),
+        Option(id: "en_GB", name: "Anglais (Royaume-Uni)"),
         Option(id: "hi_IN", name: "हिन्दी Hindi"),
         Option(id: mixedIndia, name: "Hinglish / mixed Indian languages"),
         Option(id: "bn_IN", name: "বাংলা Bengali"),
@@ -155,8 +157,8 @@ enum MeetingMicSource: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var displayName: String {
         switch self {
-        case .phone: return "Phone"
-        case .glasses: return "Glasses"
+        case .phone: return "iPhone"
+        case .glasses: return "Lunettes"
         }
     }
 }

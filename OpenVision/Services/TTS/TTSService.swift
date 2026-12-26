@@ -41,21 +41,21 @@ final class TTSService: NSObject, ObservableObject {
 
     private var selectedVoice: AVSpeechSynthesisVoice? { Self.userVoice }
 
-    /// The Apple voice chosen in Settings, or the default English voice. Also used by the cloud
+    /// The Apple voice chosen in Settings, or the default French voice. Also used by the cloud
     /// voices' Apple fallback, so the choice lives in one place.
     static var userVoice: AVSpeechSynthesisVoice? {
         // Check if user has selected a specific voice
         if let identifier = SettingsManager.shared.settings.selectedVoiceIdentifier,
-           let voice = AVSpeechSynthesisVoice(identifier: identifier) {
+           let voice = AVSpeechSynthesisVoice(identifier: identifier), voice.language.hasPrefix("fr") {
             return voice
         }
 
-        // Fall back to default English voice
-        return AVSpeechSynthesisVoice(language: "en-US")
+        // Fall back to default French voice
+        return AVSpeechSynthesisVoice(language: "fr-FR")
     }
 
     /// Get all available voices for a language
-    static func availableVoices(for languageCode: String = "en") -> [AVSpeechSynthesisVoice] {
+    static func availableVoices(for languageCode: String = "fr") -> [AVSpeechSynthesisVoice] {
         return AVSpeechSynthesisVoice.speechVoices()
             .filter { $0.language.hasPrefix(languageCode) }
             .sorted { v1, v2 in

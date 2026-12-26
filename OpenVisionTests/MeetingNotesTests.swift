@@ -7,6 +7,18 @@ import XCTest
 
 final class MeetingNotesTests: XCTestCase {
 
+    func testEdithFR() {
+        XCTAssertTrue(MeetingNotesLogic.isStartCommand("Édith, commence à prendre des notes"))
+        XCTAssertFalse(MeetingNotesLogic.isStartCommand("Ne commence pas à prendre des notes"))
+        XCTAssertTrue(MeetingNotesLogic.isNewConversationCommand("Nouvelle conversation"))
+        XCTAssertTrue(VoiceAgentViewModel.demandeRapport("Fais-moi un rapport sur ChatGPT de ce que je regarde"))
+        XCTAssertTrue(VoiceAgentViewModel.demandeRapport("Rédige un rapport visuel avec Chat GPT"))
+        XCTAssertFalse(VoiceAgentViewModel.demandeRapport("Ne fais pas de rapport visuel avec ChatGPT"))
+        XCTAssertFalse(VoiceAgentViewModel.demandeRapport("Fais un rapport de réunion"))
+        XCTAssertTrue(HermesGatewayClient.isYes("Oui, je confirme."))
+        XCTAssertFalse(HermesGatewayClient.isYes("Oui mais non"))
+    }
+
     // MARK: - Start phrases
 
     func testStartPhrases() {
@@ -224,7 +236,7 @@ final class MeetingNotesTests: XCTestCase {
         let s = MeetingSummary(title: "", overview: "बजट पर चर्चा हुई।", decisions: ["x"], actionItems: [])
         let recap = MeetingNotesLogic.spokenRecap(s)
         XCTAssertFalse(recap.contains("बजट"))
-        XCTAssertTrue(recap.hasPrefix("1 decision"))
+        XCTAssertTrue(recap.hasPrefix("1 décision"))
     }
 
     func testHindiSearchMatching() {
@@ -314,13 +326,13 @@ final class MeetingNotesTests: XCTestCase {
         let recap = MeetingNotesLogic.spokenRecap(s)
         XCTAssertTrue(recap.hasPrefix("We picked a date."))
         XCTAssertFalse(recap.contains("lunch"), "only the first sentence of the overview is spoken")
-        XCTAssertTrue(recap.contains("1 decision and 2 action items."))
-        XCTAssertTrue(recap.contains("First action item: Send the deck (Priya, Thursday)."))
+        XCTAssertTrue(recap.contains("1 décision et 2 actions."))
+        XCTAssertTrue(recap.contains("Première action : Send the deck (Priya, Thursday)."))
     }
 
     func testRecapWithNothingToReport() {
         let recap = MeetingNotesLogic.spokenRecap(MeetingSummary(title: "", overview: "", decisions: [], actionItems: []))
-        XCTAssertTrue(recap.hasPrefix("No decisions and no action items."))
+        XCTAssertTrue(recap.hasPrefix("0 décision et 0 action."))
     }
 
     func testClock() {

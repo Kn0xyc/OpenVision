@@ -466,15 +466,15 @@ enum MeetingNotesError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .languageNotSupported(let name):
-            return "\(name) can't be transcribed on this phone. Pick another language in Settings → Voice → Meeting Notes."
+            return "Transcription indisponible pour cette langue (\(name)). Choisis une autre langue dans Réglages → Commandes vocales → Notes de réunion."
         case .cancelled:
-            return "Stopped before listening started."
+            return "Arrêt avant le début de l’écoute."
         case .languageNeedsDownload(let name):
-            return "The \(name) speech model needs a one-time download. Connect to the internet and try again."
-        case .recognizerUnavailable: return "Speech recognition isn't available right now."
-        case .micUnavailable: return "The microphone isn't available. Is a call in progress?"
-        case .notAuthorized: return "Meeting notes need microphone and speech recognition access."
-        case .alreadyRunning: return "Meeting notes are already running."
+            return "Le modèle vocal \(name) doit être téléchargé une fois. Connecte-toi à Internet et réessaie."
+        case .recognizerUnavailable: return "Reconnaissance vocale momentanément indisponible."
+        case .micUnavailable: return "Micro indisponible. Un appel est-il en cours ?"
+        case .notAuthorized: return "La prise de notes nécessite l’accès au micro et à la reconnaissance vocale."
+        case .alreadyRunning: return "La prise de notes est déjà en cours."
         }
     }
 }
@@ -592,7 +592,7 @@ private final class AnalyzerSession: @unchecked Sendable {
                 NSLog("[Meeting] SpeechAnalyzer model for %@ not installed (%@) — on-device fallback this time", supported.identifier, "\(status)")
                 return nil
             }
-            onStatus("Downloading the \(languageName) speech model (one time)…")
+            onStatus("Téléchargement initial du modèle vocal \(languageName)…")
             NSLog("[Meeting] downloading SpeechAnalyzer model for %@", supported.identifier)
             // The download runs on its own, so stopping during it returns at once; the download
             // carries on and the next meeting can use the model.
@@ -600,7 +600,7 @@ private final class AnalyzerSession: @unchecked Sendable {
             Task.detached {
                 do {
                     try await download(progress: { fraction in
-                        onStatus("Downloading the \(languageName) speech model (one time)… \(Int(fraction * 100))%")
+                        onStatus("Téléchargement initial du modèle vocal \(languageName)… \(Int(fraction * 100)) %")
                     })
                     outcome.set(nil)
                 } catch {

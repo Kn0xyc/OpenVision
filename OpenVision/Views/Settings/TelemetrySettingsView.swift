@@ -17,7 +17,7 @@ struct TelemetrySettingsView: View {
             pushSection
             privacySection
         }
-        .navigationTitle("Telemetry")
+        .navigationTitle("Télémétrie")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             // Sampling only runs while this screen is open unless push is on — no point paying
@@ -32,27 +32,27 @@ struct TelemetrySettingsView: View {
     // MARK: - Live device state
 
     private var liveSection: some View {
-        Section("Device") {
+        Section("Appareil") {
             if let system = metrics.latestSystem {
-                metricRow("Memory", String(format: "%.0f / %.0f MB",
+                metricRow("Mémoire", String(format: "%.0f / %.0f Mo",
                                            system.memoryFootprintMB, system.memoryTotalMB))
-                metricRow("Jetsam headroom", String(format: "%.0f MB", system.memoryAvailableMB),
+                metricRow("Mémoire encore disponible", String(format: "%.0f Mo", system.memoryAvailableMB),
                           tint: system.memoryAvailableMB < 500 ? .orange : nil)
-                metricRow("CPU", String(format: "%.0f%%", system.cpuPercent))
-                metricRow("Thermal", system.thermalLabel.capitalized,
+                metricRow("Processeur", String(format: "%.0f%%", system.cpuPercent))
+                metricRow("État thermique", system.thermalLabel.capitalized,
                           tint: system.thermalLevel >= 2 ? .orange : nil)
                 if let battery = system.batteryLevel {
-                    metricRow("Battery", String(format: "%.0f%%", battery * 100))
+                    metricRow("Batterie", String(format: "%.0f%%", battery * 100))
                 }
                 if system.isLowPowerMode {
-                    metricRow("Low power mode", "On", tint: .orange)
+                    metricRow("Mode économie d’énergie", "Activé", tint: .orange)
                 }
             } else {
-                Text("Sampling…").foregroundStyle(.secondary)
+                Text("Mesure…").foregroundStyle(.secondary)
             }
 
-            Text("iOS exposes no temperature sensor or per-core clocks — thermal is a four-level "
-                 + "state, and CPU is this app's threads summed across cores (>100% is normal).")
+            Text("iOS ne fournit pas la température exacte. L’état thermique indique la charge "
+                 + "thermique globale et le pourcentage processeur concerne cette app.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -61,9 +61,9 @@ struct TelemetrySettingsView: View {
     // MARK: - Turn latency
 
     private var turnsSection: some View {
-        Section("Recent turns") {
+        Section("Échanges récents") {
             if metrics.recentTurns.isEmpty {
-                Text("No turns recorded yet.").foregroundStyle(.secondary)
+                Text("Aucun échange enregistré.").foregroundStyle(.secondary)
             } else {
                 ForEach(metrics.recentTurns.prefix(8)) { turn in
                     turnRow(turn)
@@ -75,7 +75,7 @@ struct TelemetrySettingsView: View {
     private func turnRow(_ turn: TurnTimeline) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(turn.perceivedLatency.map { String(format: "%.2fs", $0) } ?? "—")
+                Text(turn.perceivedLatency.map { String(format: "%.2f s", $0) } ?? "—")
                     .font(.system(.title3, design: .monospaced))
                     .fontWeight(.semibold)
                 Text("perceived").font(.caption).foregroundStyle(.secondary)
@@ -89,7 +89,7 @@ struct TelemetrySettingsView: View {
                 .font(.system(.caption2, design: .monospaced))
                 .foregroundStyle(.secondary)
             if let rate = turn.tokensPerSecond {
-                Text(String(format: "%.1f tok/s", rate))
+                Text(String(format: "%.1f jetons/s", rate))
                     .font(.system(.caption2, design: .monospaced))
                     .foregroundStyle(.secondary)
             }
@@ -99,18 +99,18 @@ struct TelemetrySettingsView: View {
 
     private func stageBreakdown(_ turn: TurnTimeline) -> String {
         var parts: [String] = []
-        if let v = turn.commitDuration { parts.append(String(format: "commit %.2f", v)) }
-        if let v = turn.timeToFirstToken { parts.append(String(format: "ttft %.2f", v)) }
-        if let v = turn.generationDuration { parts.append(String(format: "gen %.2f", v)) }
-        if let v = turn.ttsLeadIn { parts.append(String(format: "tts %.2f", v)) }
-        return parts.isEmpty ? "no stages recorded" : parts.joined(separator: " · ")
+        if let v = turn.commitDuration { parts.append(String(format: "validation %.2f", v)) }
+        if let v = turn.timeToFirstToken { parts.append(String(format: "premier jeton %.2f", v)) }
+        if let v = turn.generationDuration { parts.append(String(format: "génération %.2f", v)) }
+        if let v = turn.ttsLeadIn { parts.append(String(format: "voix %.2f", v)) }
+        return parts.isEmpty ? "aucune étape enregistrée" : parts.joined(separator: " · ")
     }
 
     // MARK: - Push configuration
 
     private var pushSection: some View {
         Section {
-            Toggle("Push to InfluxDB", isOn: Binding(
+            Toggle("Envoyer vers InfluxDB", isOn: Binding(
                 get: { settingsManager.settings.telemetryEnabled },
                 set: { newValue in
                     settingsManager.settings.telemetryEnabled = newValue
@@ -122,37 +122,37 @@ struct TelemetrySettingsView: View {
                 labelledField("URL", "http://192.168.1.20:8086",
                               text: $settingsManager.settings.telemetryURL,
                               keyboard: .URL)
-                labelledField("Bucket", "metrics", text: $settingsManager.settings.telemetryBucket)
-                labelledField("Org", "openvision", text: $settingsManager.settings.telemetryOrg)
-                labelledField("Token", "InfluxDB v2 token",
+                labelledField("Compartiment", "metrics", text: $settingsManager.settings.telemetryBucket)
+                labelledField("Organisation", "openvision", text: $settingsManager.settings.telemetryOrg)
+                labelledField("Jeton", "Jeton InfluxDB v2",
                               text: $settingsManager.settings.telemetryToken, secure: true)
-                labelledField("Device tag", "iphone",
+                labelledField("Étiquette de l’appareil", "iphone",
                               text: $settingsManager.settings.telemetryDeviceName)
 
-                Button("Apply & send a sample") {
+                Button("Appliquer et envoyer un échantillon") {
                     applyTelemetryConfiguration()
                     metrics.sampleNow()
                     metrics.flush()
                 }
 
                 if metrics.isPushEnabled {
-                    Label("Pushing", systemImage: "checkmark.circle.fill")
+                    Label("Envoi en cours", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                         .font(.caption)
                 }
             }
         } header: {
-            Text("Self-hosted push")
+            Text("Envoi vers ton serveur")
         } footer: {
-            Text("Use your machine's LAN IP or .local name — localhost would mean this phone. "
-                 + "Run the stack from telemetry/docker-compose.yml.")
+            Text("Utilise l’IP locale de ton ordinateur ou son nom en .local. Ici, localhost désigne ton iPhone. "
+                 + "Lance les services avec telemetry/docker-compose.yml.")
         }
     }
 
     private var privacySection: some View {
         Section {
-            Text("Timings and device health only. Transcripts, replies, prompts, and tool "
-                 + "arguments are never sent.")
+            Text("Seuls les temps de réponse et l’état de l’appareil sont transmis. Les transcriptions, réponses, consignes et "
+                 + "arguments des outils ne sont jamais envoyés.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

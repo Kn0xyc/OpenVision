@@ -19,10 +19,10 @@ struct MeetingDetailView: View {
             if let meeting {
                 content(meeting)
             } else {
-                Text("This meeting was deleted.").foregroundColor(.secondary)
+                Text("Cette réunion a été supprimée.").foregroundColor(.secondary)
             }
         }
-        .navigationTitle(meeting?.title ?? "Meeting")
+        .navigationTitle(meeting?.title ?? "Réunion")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let meeting {
@@ -33,27 +33,27 @@ struct MeetingDetailView: View {
                 }
             }
         }
-        .confirmationDialog("Delete this meeting?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
+        .confirmationDialog("Supprimer cette réunion ?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Supprimer", role: .destructive) {
                 store.delete(id: meetingID)
                 dismiss()
             }
         } message: {
-            Text("The transcript and notes are removed from this phone.")
+            Text("La transcription et les notes seront définitivement supprimées.")
         }
     }
 
     private func content(_ m: Meeting) -> some View {
         List {
             Section {
-                LabeledContent("When", value: m.startedAt.formatted(date: .abbreviated, time: .shortened))
-                LabeledContent("Length", value: MeetingNotesLogic.clock(m.duration))
-                LabeledContent("Words", value: "\(m.wordCount)")
+                LabeledContent("Date", value: m.startedAt.formatted(date: .abbreviated, time: .shortened))
+                LabeledContent("Durée", value: MeetingNotesLogic.clock(m.duration))
+                LabeledContent("Mots", value: "\(m.wordCount)")
                 if let language = MeetingLanguage.displayName(localeID: m.localeID) {
-                    LabeledContent("Language", value: language)
+                    LabeledContent("Langue", value: language)
                 }
                 if let model = m.summarizedWith {
-                    LabeledContent("Summary by", value: model)
+                    LabeledContent("Résumé par", value: model)
                 }
             }
 
@@ -61,7 +61,7 @@ struct MeetingDetailView: View {
 
             Section {
                 if m.segments.isEmpty {
-                    Text("Nothing was transcribed.").foregroundColor(.secondary)
+                    Text("Aucune parole transcrite.").foregroundColor(.secondary)
                 } else {
                     ForEach(Array(m.segments.enumerated()), id: \.offset) { _, seg in
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -73,9 +73,9 @@ struct MeetingDetailView: View {
                     }
                 }
             } header: {
-                Text("Transcript")
+                Text("Transcription")
             } footer: {
-                Text("Transcribed on your phone. There are no speaker names, and some words may be wrong.")
+                Text("Transcription sur ton iPhone. Les intervenants ne sont pas identifiés et certains mots peuvent être inexacts.")
             }
 
             Section {
@@ -83,14 +83,14 @@ struct MeetingDetailView: View {
                     Button {
                         Task { await controller.summarize(id: m.id) }
                     } label: {
-                        Label(m.summary == nil ? "Summarise" : "Summarise again", systemImage: "sparkles")
+                        Label(m.summary == nil ? "Résumer" : "Refaire le résumé", systemImage: "sparkles")
                     }
                     .disabled(controller.summarizingID != nil)
                 }
                 Button(role: .destructive) {
                     confirmDelete = true
                 } label: {
-                    Label("Delete meeting", systemImage: "trash")
+                    Label("Supprimer la réunion", systemImage: "trash")
                 }
                 .disabled(m.status == .recording)
             }
@@ -103,17 +103,17 @@ struct MeetingDetailView: View {
             Section {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text("Writing the notes…").foregroundColor(.secondary)
+                    Text("Rédaction des notes…").foregroundColor(.secondary)
                 }
             }
         } else if let s = m.summary {
             if !s.overview.isEmpty {
-                Section("Summary") {
+                Section("Résumé") {
                     Text(s.overview).textSelection(.enabled)
                 }
             }
             if !s.decisions.isEmpty {
-                Section("Decisions") {
+                Section("Décisions") {
                     ForEach(Array(s.decisions.enumerated()), id: \.offset) { _, d in
                         Label(d, systemImage: "checkmark.seal").textSelection(.enabled)
                     }
@@ -125,13 +125,13 @@ struct MeetingDetailView: View {
                         actionRow(item, meetingID: m.id)
                     }
                 } header: {
-                    Text("Action items")
+                    Text("Actions à mener")
                 } footer: {
                     if let reminderMessage { Text(reminderMessage) }
                 }
             }
         } else if let error = m.summaryError {
-            Section("Summary") {
+            Section("Résumé") {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .foregroundColor(.orange)
             }
@@ -151,7 +151,7 @@ struct MeetingDetailView: View {
             if item.addedToReminders {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundColor(.green)
-                    .accessibilityLabel("Added to Reminders")
+                    .accessibilityLabel("Ajouté aux rappels")
             } else {
                 Button {
                     Task { reminderMessage = await controller.addToReminders(meetingID: meetingID, itemID: item.id) }
@@ -159,7 +159,7 @@ struct MeetingDetailView: View {
                     Image(systemName: "plus.circle")
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Add to Reminders")
+                .accessibilityLabel("Ajouter aux rappels")
             }
         }
     }
@@ -170,11 +170,11 @@ enum MeetingExport {
     static func text(_ m: Meeting) -> String {
         var out = ["\(m.title)", "\(m.startedAt.formatted(date: .complete, time: .shortened)) · \(MeetingNotesLogic.clock(m.duration))"]
         if let s = m.summary {
-            if !s.overview.isEmpty { out += ["", "Summary", s.overview] }
-            if !s.decisions.isEmpty { out += ["", "Decisions"] + s.decisions.map { "• \($0)" } }
-            if !s.actionItems.isEmpty { out += ["", "Action items"] + s.actionItems.map { "• \($0.spoken)" } }
+            if !s.overview.isEmpty { out += ["", "Résumé", s.overview] }
+            if !s.decisions.isEmpty { out += ["", "Décisions"] + s.decisions.map { "• \($0)" } }
+            if !s.actionItems.isEmpty { out += ["", "Actions à mener"] + s.actionItems.map { "• \($0.spoken)" } }
         }
-        out += ["", "Transcript", m.timestampedTranscript]
+        out += ["", "Transcription", m.timestampedTranscript]
         return out.joined(separator: "\n")
     }
 }

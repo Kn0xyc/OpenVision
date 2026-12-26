@@ -1,5 +1,5 @@
 // OpenVision - ConnectMethodRow.swift
-// One option in a backend's "Connect With" list (API key vs. subscription sign-in).
+// One option in a backend's "Mode de connexion" list (API key vs. subscription sign-in).
 //
 // A choice of how to connect, not a view switch — so the settings screens use an inline,
 // checkmark Picker of these rows (as in iOS Settings) rather than a segmented control, with each

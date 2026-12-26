@@ -26,10 +26,10 @@ struct MemoriesView: View {
                             .font(.largeTitle)
                             .foregroundColor(.secondary)
 
-                        Text("No memories yet")
+                        Text("Aucun souvenir")
                             .font(.headline)
 
-                        Text("Add memories manually to give the AI context about you.")
+                        Text("Ajoute des informations pour aider l’IA à te connaître.")
                             .font(.caption)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
@@ -62,18 +62,18 @@ struct MemoriesView: View {
                                 memoryToDelete = key
                                 showingDeleteConfirmation = true
                             } label: {
-                                Label("Delete", systemImage: "trash")
+                                Label("Supprimer", systemImage: "trash")
                             }
                         }
                     }
                 } header: {
-                    Text("Stored Memories")
+                    Text("Souvenirs enregistrés")
                 } footer: {
-                    Text("\(settingsManager.settings.memories.count) memories")
+                    Text("\(settingsManager.settings.memories.count) souvenirs")
                 }
             }
         }
-        .navigationTitle("Memories")
+        .navigationTitle("Mémoire")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -92,19 +92,19 @@ struct MemoriesView: View {
             )
         }
         .confirmationDialog(
-            "Delete Memory",
+            "Supprimer le souvenir",
             isPresented: $showingDeleteConfirmation,
             titleVisibility: .visible
         ) {
-            Button("Delete", role: .destructive) {
+            Button("Supprimer", role: .destructive) {
                 if let key = memoryToDelete {
                     settingsManager.deleteMemory(key: key)
                 }
             }
-            Button("Cancel", role: .cancel) {}
+            Button("Annuler", role: .cancel) {}
         } message: {
             if let key = memoryToDelete {
-                Text("Are you sure you want to delete '\(key)'?")
+                Text("Supprimer « \(key) » ?")
             }
         }
     }
@@ -144,7 +144,7 @@ struct MemoryEditorView: View {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Key")
+                        Text("Clé")
                             .font(.caption)
                             .foregroundColor(.secondary)
                         TextField("user_name", text: $key)
@@ -153,18 +153,18 @@ struct MemoryEditorView: View {
                             .disabled(!isNewMemory)
                     }
                 } header: {
-                    Text("Identifier")
+                    Text("Identifiant")
                 } footer: {
-                    Text("A short identifier (e.g., 'user_name', 'favorite_color')")
+                    Text("Un identifiant court, par exemple ville")
                 }
 
                 Section {
                     TextEditor(text: $value)
                         .frame(minHeight: 100)
                 } header: {
-                    Text("Value")
+                    Text("Valeur")
                 } footer: {
-                    Text("The information to remember")
+                    Text("Information à retenir")
                 }
 
                 if !isNewMemory {
@@ -174,18 +174,18 @@ struct MemoryEditorView: View {
                         } label: {
                             HStack {
                                 Spacer()
-                                Label("Delete Memory", systemImage: "trash")
+                                Label("Supprimer le souvenir", systemImage: "trash")
                                 Spacer()
                             }
                         }
                     }
                 }
             }
-            .navigationTitle(isNewMemory ? "New Memory" : "Edit Memory")
+            .navigationTitle(isNewMemory ? "Nouveau souvenir" : "Modifier le souvenir")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button("Enregistrer") {
                         saveMemory()
                         dismiss()
                     }
@@ -193,7 +193,7 @@ struct MemoryEditorView: View {
                 }
 
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button("Annuler") {
                         dismiss()
                     }
                 }
@@ -203,19 +203,19 @@ struct MemoryEditorView: View {
                 value = existingValue
             }
             .confirmationDialog(
-                "Delete Memory",
+                "Supprimer le souvenir",
                 isPresented: $showingDeleteConfirmation,
                 titleVisibility: .visible
             ) {
-                Button("Delete", role: .destructive) {
+                Button("Supprimer", role: .destructive) {
                     if let existingKey {
                         settingsManager.deleteMemory(key: existingKey)
                     }
                     dismiss()
                 }
-                Button("Cancel", role: .cancel) {}
+                Button("Annuler", role: .cancel) {}
             } message: {
-                Text("Are you sure you want to delete this memory?")
+                Text("Supprimer ce souvenir ?")
             }
         }
     }

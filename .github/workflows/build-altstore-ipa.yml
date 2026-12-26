@@ -18,6 +18,7 @@ on:
   push:
     branches:
       - main
+      - codex/openvision-edith-fr
       - cursor/altstore-ipa-xcode27-8b8a
       - cursor/altstore-ipa-v215-8b8a
     paths:

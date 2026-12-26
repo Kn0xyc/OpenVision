@@ -41,9 +41,9 @@ struct AIBackendSettingsView: View {
                     }
                 }
             } header: {
-                Text("Choose Your AI")
+                Text("Choisis ton IA")
             } footer: {
-                Text("OpenClaw offers more tools and privacy. Gemini Live has lower latency.")
+                Text("OpenClaw propose de nombreux outils. Gemini Live permet de discuter en temps réel.")
             }
 
             // Backend Configuration Links
@@ -52,7 +52,7 @@ struct AIBackendSettingsView: View {
                     OpenClawSettingsView()
                 } label: {
                     HStack {
-                        Label("OpenClaw Settings", systemImage: "terminal")
+                        Label("Réglages OpenClaw", systemImage: "terminal")
                         Spacer()
                         configurationBadge(configured: settingsManager.settings.isOpenClawConfigured)
                     }
@@ -62,7 +62,7 @@ struct AIBackendSettingsView: View {
                     GeminiSettingsView()
                 } label: {
                     HStack {
-                        Label("Gemini Settings", systemImage: "waveform")
+                        Label("Réglages Gemini", systemImage: "waveform")
                         Spacer()
                         configurationBadge(configured: settingsManager.settings.isGeminiConfigured)
                     }
@@ -72,7 +72,7 @@ struct AIBackendSettingsView: View {
                     OpenAISettingsView()
                 } label: {
                     HStack {
-                        Label("OpenAI Settings", systemImage: "sparkles")
+                        Label("Réglages OpenAI", systemImage: "sparkles")
                         Spacer()
                         configurationBadge(configured: settingsManager.settings.isOpenAIConfigured)
                     }
@@ -82,7 +82,7 @@ struct AIBackendSettingsView: View {
                     GrokSettingsView()
                 } label: {
                     HStack {
-                        Label("Grok Settings", systemImage: "bolt")
+                        Label("Réglages Grok", systemImage: "bolt")
                         Spacer()
                         configurationBadge(configured: settingsManager.settings.isGrokConfigured)
                     }
@@ -92,7 +92,7 @@ struct AIBackendSettingsView: View {
                     HermesSettingsView()
                 } label: {
                     HStack {
-                        Label("Hermes Settings", systemImage: "server.rack")
+                        Label("Réglages Hermes", systemImage: "server.rack")
                         Spacer()
                         configurationBadge(configured: settingsManager.settings.isHermesConfigured)
                     }
@@ -112,7 +112,7 @@ struct AIBackendSettingsView: View {
                     GemmaSettingsView()
                 } label: {
                     HStack {
-                        Label("Local Models", systemImage: "cpu")
+                        Label("Modèles locaux", systemImage: "cpu")
                         Spacer()
                         configurationBadge(configured: settingsManager.settings.isLocalGemmaConfigured)
                     }
@@ -121,7 +121,7 @@ struct AIBackendSettingsView: View {
                 Text("Configuration")
             }
         }
-        .navigationTitle("AI Backend")
+        .navigationTitle("Moteur d’IA")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -131,7 +131,7 @@ struct AIBackendSettingsView: View {
     private func configurationBadge(configured: Bool) -> some View {
         if configured {
             HStack(spacing: 4) {
-                Text("Configured")
+                Text("Configuré")
                     .font(.caption)
                     .foregroundColor(.green)
                 Image(systemName: "checkmark.circle.fill")
@@ -140,7 +140,7 @@ struct AIBackendSettingsView: View {
             }
         } else {
             HStack(spacing: 4) {
-                Text("Not configured")
+                Text("À configurer")
                     .font(.caption)
                     .foregroundColor(.orange)
                 Image(systemName: "exclamationmark.circle.fill")

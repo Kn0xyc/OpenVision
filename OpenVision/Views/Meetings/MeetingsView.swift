@@ -33,7 +33,7 @@ struct MeetingsView: View {
 
                 if finished.isEmpty {
                     Section {
-                        Text(isSearching ? "No meetings mention “\(searchText)”." : "Your meetings will appear here, with a summary, decisions and action items.")
+                        Text(isSearching ? "Aucune réunion ne mentionne « \(searchText) »." : "Tes réunions apparaîtront ici.")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                     }
@@ -54,8 +54,8 @@ struct MeetingsView: View {
                     }
                 }
             }
-            .navigationTitle("Meetings")
-            .searchable(text: $searchText, prompt: "Search meetings")
+            .navigationTitle("Réunions")
+            .searchable(text: $searchText, prompt: "Rechercher une réunion")
             .animation(.default, value: controller.isActive)
         }
     }
@@ -67,7 +67,7 @@ struct MeetingsView: View {
         if controller.isActive {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("Taking notes", systemImage: "waveform")
+                    Label("Prise de notes", systemImage: "waveform")
                         .font(.headline)
                         .foregroundColor(.orange)
                     Spacer()
@@ -78,7 +78,7 @@ struct MeetingsView: View {
                         }
                     }
                 }
-                Text(controller.statusLine ?? (controller.liveLine.isEmpty ? "Listening…" : controller.liveLine))
+                Text(controller.statusLine ?? (controller.liveLine.isEmpty ? "Écoute en cours…" : controller.liveLine))
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .lineLimit(3)
@@ -87,7 +87,7 @@ struct MeetingsView: View {
                 Button {
                     controller.onToggleRequested?()
                 } label: {
-                    Label("Stop and summarise", systemImage: "stop.fill")
+                    Label("Arrêter et résumer", systemImage: "stop.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -97,18 +97,18 @@ struct MeetingsView: View {
         } else if controller.summarizingID != nil {
             HStack(spacing: 10) {
                 ProgressView()
-                Text("Writing the notes…").foregroundColor(.secondary)
+                Text("Rédaction des notes…").foregroundColor(.secondary)
             }
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Button {
                     controller.onToggleRequested?()
                 } label: {
-                    Label("Start meeting notes", systemImage: "record.circle")
+                    Label("Prendre des notes", systemImage: "record.circle")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                Text("Language: \(MeetingLanguage.name(for: settingsManager.settings.meetingLanguage)). Or say “Ok Vision, start taking notes”. Transcription runs on your phone; when you stop, the transcript goes to \(summaryWriter) to write the summary.")
+                Text("Langue choisie – \(MeetingLanguage.name(for: settingsManager.settings.meetingLanguage)). Dis « \(settingsManager.settings.wakeWord), commence à prendre des notes ». La transcription se fait sur ton iPhone. À la fin, le texte est transmis à \(summaryWriter) pour le résumé.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -140,10 +140,10 @@ struct MeetingsView: View {
                 }
             }
         } header: {
-            Text("Open action items")
+            Text("Actions en attente")
         } footer: {
             if openActionItems.count > 5 {
-                Text("\(openActionItems.count - 5) more in your recent meetings.")
+                Text("\(openActionItems.count - 5) autres actions dans tes réunions récentes.")
             }
         }
     }
@@ -159,16 +159,16 @@ struct MeetingsView: View {
                 Text(MeetingNotesLogic.clock(m.duration))
                 if let n = m.summary?.actionItems.count, n > 0 {
                     Text("·")
-                    Text("\(n) action item\(n == 1 ? "" : "s")")
+                    Text("\(n) action\(n == 1 ? "" : "s")")
                 }
             }
             .font(.caption)
             .foregroundColor(.secondary)
             switch m.status {
             case .summarizing:
-                Label("Writing notes…", systemImage: "hourglass").font(.caption).foregroundColor(.secondary)
+                Label("Rédaction des notes…", systemImage: "hourglass").font(.caption).foregroundColor(.secondary)
             case .needsSummary:
-                Label("No summary yet", systemImage: "exclamationmark.circle").font(.caption).foregroundColor(.orange)
+                Label("Aucun résumé", systemImage: "exclamationmark.circle").font(.caption).foregroundColor(.orange)
             case .ready, .recording:
                 if let overview = m.summary?.overview, !overview.isEmpty {
                     Text(overview).font(.caption).foregroundColor(.secondary).lineLimit(2)
@@ -191,9 +191,9 @@ struct MeetingsView: View {
         for m in meetings {
             let title: String
             if calendar.isDate(m.startedAt, inSameDayAs: now) {
-                title = "Today"
+                title = "Aujourd’hui"
             } else if let y = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(m.startedAt, inSameDayAs: y) {
-                title = "Yesterday"
+                title = "Hier"
             } else {
                 let sameYear = calendar.component(.year, from: m.startedAt) == calendar.component(.year, from: now)
                 title = sameYear

@@ -17,7 +17,7 @@ struct DocumentsSettingsView: View {
         Form {
             Section {
                 if documents.isEmpty && !importing {
-                    Text("No documents yet. Import a manual, recipe, or guide — then ask about it by voice: “what does my router manual say about error 5?”")
+                    Text("Aucun document. Importe un manuel, un PDF ou un fichier texte pour poser des questions.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -54,27 +54,27 @@ struct DocumentsSettingsView: View {
                 if importing {
                     HStack(spacing: 8) {
                         ProgressView()
-                        Text("Importing — extracting and indexing…")
+                        Text("Importation et indexation…")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
                 }
             } header: {
-                Text("Imported Documents")
+                Text("Documents importés")
             } footer: {
-                Text("Documents are indexed entirely on-device and never uploaded. Any backend can search them via the search_docs tool.")
+                Text("Les documents sont indexés sur l’iPhone sans être envoyés en entier. Tous les moteurs peuvent en rechercher des extraits avec search_docs.")
             }
 
             Section {
                 Button {
                     showImporter = true
                 } label: {
-                    Label("Import PDF or Text File", systemImage: "plus.circle.fill")
+                    Label("Importer un PDF ou un fichier texte", systemImage: "plus.circle.fill")
                 }
                 .disabled(importing)
             }
         }
-        .navigationTitle("My Documents")
+        .navigationTitle("Mes documents")
         .onAppear(perform: reload)
         .fileImporter(isPresented: $showImporter,
                       allowedContentTypes: [.pdf, .plainText, .text],
@@ -82,7 +82,7 @@ struct DocumentsSettingsView: View {
             guard case .success(let urls) = result, let url = urls.first else { return }
             importFile(url)
         }
-        .alert("Import failed", isPresented: .init(get: { errorMessage != nil },
+        .alert("Échec de l’importation", isPresented: .init(get: { errorMessage != nil },
                                                    set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {

@@ -21,21 +21,21 @@ struct GeminiSettingsView: View {
             // API Key
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("API Key")
+                    Text("Clé API")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    SecureField("Your Gemini API key", text: $apiKey)
+                    SecureField("Ta clé API Gemini", text: $apiKey)
                         .autocapitalization(.none)
                         .autocorrectionDisabled()
                 }
             } header: {
-                Text("Authentication")
+                Text("Authentification")
             } footer: {
                 if apiKey.isEmpty {
                     HStack(spacing: 4) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundColor(.orange)
-                        Text("Required for Gemini Live mode")
+                        Text("Nécessaire pour Gemini Live")
                             .foregroundColor(.orange)
                     }
                     .font(.caption)
@@ -43,7 +43,7 @@ struct GeminiSettingsView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundColor(.green)
-                        Text("API key configured")
+                        Text("Clé API configurée")
                             .foregroundColor(.green)
                     }
                     .font(.caption)
@@ -52,22 +52,22 @@ struct GeminiSettingsView: View {
 
             // Video Settings
             Section {
-                Picker("Video Frame Rate", selection: $videoFPS) {
-                    Text("1 FPS (Recommended)").tag(1)
-                    Text("2 FPS").tag(2)
-                    Text("5 FPS").tag(5)
+                Picker("Fréquence vidéo", selection: $videoFPS) {
+                    Text("1 image/s (conseillé)").tag(1)
+                    Text("2 images/s").tag(2)
+                    Text("5 images/s").tag(5)
                 }
             } header: {
-                Text("Video Streaming")
+                Text("Diffusion vidéo")
             } footer: {
-                Text("Higher frame rates use more bandwidth and API quota. 1 FPS is recommended for most use cases.")
+                Text("Une fréquence plus élevée consomme davantage de données et de batterie.")
             }
 
             // Help
             Section {
                 Link(destination: URL(string: "https://aistudio.google.com/app/apikey")!) {
                     HStack {
-                        Text("Get API Key")
+                        Text("Obtenir une clé API")
                         Spacer()
                         Image(systemName: "arrow.up.right.square")
                             .foregroundColor(.secondary)
@@ -76,40 +76,40 @@ struct GeminiSettingsView: View {
 
                 Link(destination: URL(string: "https://ai.google.dev/gemini-api/docs/live-api")!) {
                     HStack {
-                        Text("Gemini Live Documentation")
+                        Text("Documentation de Gemini Live")
                         Spacer()
                         Image(systemName: "arrow.up.right.square")
                             .foregroundColor(.secondary)
                     }
                 }
             } header: {
-                Text("Help")
+                Text("Aide")
             } footer: {
-                Text("Gemini Live provides real-time voice and vision AI with native audio responses.")
+                Text("Gemini Live permet de dialoguer en temps réel avec la voix et la caméra.")
             }
 
             // Info
             Section {
                 HStack {
-                    Text("Input Audio")
+                    Text("Entrée audio")
                     Spacer()
-                    Text("16kHz PCM")
+                    Text("PCM 16 kHz")
                         .foregroundColor(.secondary)
                 }
                 HStack {
-                    Text("Output Audio")
+                    Text("Sortie audio")
                     Spacer()
-                    Text("24kHz PCM")
+                    Text("PCM 24 kHz")
                         .foregroundColor(.secondary)
                 }
                 HStack {
-                    Text("Video Format")
+                    Text("Format vidéo")
                     Spacer()
-                    Text("JPEG @ \(videoFPS) FPS")
+                    Text("JPEG à \(videoFPS) images/s")
                         .foregroundColor(.secondary)
                 }
             } header: {
-                Text("Technical Details")
+                Text("Détails techniques")
             }
         }
         .navigationTitle("Gemini Live")
@@ -123,7 +123,7 @@ struct GeminiSettingsView: View {
         }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
+                Button("Enregistrer") {
                     saveSettings()
                     dismiss()
                 }

@@ -28,7 +28,7 @@ struct OpenClawSettingsView: View {
             // Connection Settings
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Gateway URL")
+                    Text("URL de la passerelle")
                         .font(.caption)
                         .foregroundColor(.secondary)
                     TextField("wss://openclaw.example.com", text: $gatewayURL)
@@ -39,17 +39,17 @@ struct OpenClawSettingsView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Auth Token")
+                    Text("Jeton d’accès")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    SecureField("Your authentication token", text: $authToken)
+                    SecureField("Ton jeton d’authentification", text: $authToken)
                         .autocapitalization(.none)
                         .autocorrectionDisabled()
                 }
             } header: {
-                Text("Connection")
+                Text("Connexion")
             } footer: {
-                Text("Enter your OpenClaw gateway WebSocket URL and authentication token.")
+                Text("Saisis l’URL WebSocket et le jeton de ta passerelle OpenClaw.")
             }
 
             // Test Connection
@@ -62,9 +62,9 @@ struct OpenClawSettingsView: View {
                         if isTestingConnection {
                             ProgressView()
                                 .padding(.trailing, 8)
-                            Text("Testing...")
+                            Text("Test en cours…")
                         } else {
-                            Text("Test Connection")
+                            Text("Tester la connexion")
                         }
                         Spacer()
                     }
@@ -77,7 +77,7 @@ struct OpenClawSettingsView: View {
                         case .success:
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundColor(.green)
-                            Text("Connection successful!")
+                            Text("Connexion réussie !")
                                 .foregroundColor(.green)
                         case .failure(let message):
                             Image(systemName: "xmark.circle.fill")
@@ -94,7 +94,7 @@ struct OpenClawSettingsView: View {
             Section {
                 Link(destination: URL(string: "https://github.com/openclaw/openclaw")!) {
                     HStack {
-                        Text("Get OpenClaw")
+                        Text("Obtenir OpenClaw")
                         Spacer()
                         Image(systemName: "arrow.up.right.square")
                             .foregroundColor(.secondary)
@@ -103,16 +103,16 @@ struct OpenClawSettingsView: View {
 
                 Link(destination: URL(string: "https://openclaw.ai/docs/setup")!) {
                     HStack {
-                        Text("Setup Guide")
+                        Text("Guide de configuration")
                         Spacer()
                         Image(systemName: "arrow.up.right.square")
                             .foregroundColor(.secondary)
                     }
                 }
             } header: {
-                Text("Help")
+                Text("Aide")
             } footer: {
-                Text("OpenClaw runs on your local machine or cloud server. It provides 56+ tools for task automation.")
+                Text("OpenClaw fonctionne sur ton ordinateur ou sur un serveur distant. Plus de 56 outils permettent d’automatiser tes tâches.")
             }
         }
         .navigationTitle("OpenClaw")
@@ -126,7 +126,7 @@ struct OpenClawSettingsView: View {
         }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
+                Button("Enregistrer") {
                     saveSettings()
                     dismiss()
                 }

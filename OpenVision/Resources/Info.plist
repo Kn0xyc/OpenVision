@@ -4,7 +4,7 @@
 <dict>
     <!-- App Information -->
     <key>CFBundleDevelopmentRegion</key>
-    <string>$(DEVELOPMENT_LANGUAGE)</string>
+    <string>fr</string>
     <key>CFBundleDisplayName</key>
     <string>OpenVision</string>
     <key>CFBundleExecutable</key>
@@ -95,44 +95,46 @@
 
     <!-- Microphone for voice input -->
     <key>NSMicrophoneUsageDescription</key>
-    <string>OpenVision needs microphone access to hear your voice commands and have conversations with the AI assistant.</string>
+    <string>Le micro permet à OpenVision d’entendre tes commandes vocales et de discuter avec toi.</string>
 
     <!-- Camera for photo capture -->
     <key>NSCameraUsageDescription</key>
-    <string>OpenVision uses the camera to capture photos that the AI can analyze and describe.</string>
+    <string>La caméra permet de prendre des photos que l’IA peut analyser et décrire.</string>
 
     <!-- Speech recognition for wake word detection -->
     <key>NSSpeechRecognitionUsageDescription</key>
-    <string>OpenVision uses speech recognition to detect your wake word ("Ok Vision") and transcribe your voice commands.</string>
+    <string>La reconnaissance vocale permet de détecter le mot d’activation et de transcrire tes demandes.</string>
 
     <!-- Bluetooth for glasses connection -->
     <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>OpenVision connects to your Meta Ray-Ban glasses via Bluetooth to access the camera and microphone.</string>
+    <string>Le Bluetooth relie OpenVision à tes lunettes Meta pour utiliser leur caméra et leur micro.</string>
 
     <key>NSBluetoothPeripheralUsageDescription</key>
-    <string>OpenVision connects to your Meta Ray-Ban glasses via Bluetooth.</string>
+    <string>Le Bluetooth permet de connecter tes lunettes Meta.</string>
 
     <!-- Photo Library for saving captured images -->
     <key>NSPhotoLibraryAddUsageDescription</key>
-    <string>OpenVision can save captured photos to your photo library.</string>
+    <string>OpenVision peut enregistrer tes photos dans la photothèque.</string>
 
     <key>NSPhotoLibraryUsageDescription</key>
-    <string>OpenVision can access your photo library to share images with the AI.</string>
+    <string>OpenVision accède à ta photothèque pour partager les images choisies avec l’IA.</string>
 
     <!-- Location (if needed for context) -->
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>OpenVision can use your location to provide location-aware responses.</string>
+    <string>Ta position permet de personnaliser les réponses selon le lieu.</string>
 
     <!-- Productivity tools -->
     <key>NSCalendarsUsageDescription</key>
-    <string>OpenVision reads and adds calendar events when you ask by voice.</string>
+    <string>À ta demande, OpenVision peut lire et ajouter des événements au calendrier.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>OpenVision reads and adds calendar events when you ask by voice.</string>
+    <string>À ta demande, OpenVision peut lire et ajouter des événements au calendrier.</string>
     <key>NSRemindersUsageDescription</key>
-    <string>OpenVision creates reminders when you ask by voice.</string>
+    <string>OpenVision peut créer des rappels à ta demande.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
-    <string>OpenVision creates reminders when you ask by voice.</string>
+    <string>OpenVision peut créer des rappels à ta demande.</string>
 
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>OpenVision peut joindre ton serveur Hermes et les services que tu configures sur ton réseau privé.</string>
     <!-- App Transport Security (allow WebSocket connections) -->
     <key>NSAppTransportSecurity</key>
     <dict>

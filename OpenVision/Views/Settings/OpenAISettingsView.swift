@@ -22,7 +22,7 @@ struct OpenAISettingsView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Connect With", selection: $authMode) {
+                Picker("Mode de connexion", selection: $authMode) {
                     ForEach(OpenAIAuthMode.allCases) { mode in
                         ConnectMethodRow(title: mode.displayName, summary: mode.summary, icon: mode.icon).tag(mode)
                     }
@@ -30,7 +30,7 @@ struct OpenAISettingsView: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
             } header: {
-                Text("Connect With")
+                Text("Mode de connexion")
             }
 
             switch authMode {
@@ -52,7 +52,7 @@ struct OpenAISettingsView: View {
         .onDisappear { saveSettings() }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { saveSettings(); dismiss() }
+                Button("Enregistrer") { saveSettings(); dismiss() }
             }
         }
     }
@@ -64,7 +64,7 @@ struct OpenAISettingsView: View {
         // API Key
         Section {
             VStack(alignment: .leading, spacing: 4) {
-                Text("API Key")
+                Text("Clé API")
                     .font(.caption)
                     .foregroundColor(.secondary)
                 SecureField("sk-…", text: $apiKey)
@@ -72,53 +72,53 @@ struct OpenAISettingsView: View {
                     .autocorrectionDisabled()
             }
         } header: {
-            Text("Authentication")
+            Text("Authentification")
         } footer: {
             if apiKey.isEmpty {
-                Label("Required for OpenAI mode", systemImage: "exclamationmark.triangle.fill")
+                Label("Nécessaire pour OpenAI", systemImage: "exclamationmark.triangle.fill")
                     .foregroundColor(.orange).font(.caption)
             } else {
-                Label("API key configured", systemImage: "checkmark.circle.fill")
+                Label("Clé API configurée", systemImage: "checkmark.circle.fill")
                     .foregroundColor(.green).font(.caption)
             }
         }
 
         // Model
         Section {
-            TextField("Model", text: $model)
+            TextField("Modèle", text: $model)
                 .autocapitalization(.none)
                 .autocorrectionDisabled()
         } header: {
-            Text("Model")
+            Text("Modèle")
         } footer: {
-            Text("e.g. gpt-4o-mini (cheap, supports vision), gpt-4o, or any model your endpoint serves.")
+            Text("Exemple : gpt-4o-mini (économique, avec vision)")
         }
 
         // Endpoint (for OpenAI-compatible servers)
         Section {
-            TextField("Base URL", text: $baseURL)
+            TextField("URL de base", text: $baseURL)
                 .autocapitalization(.none)
                 .autocorrectionDisabled()
                 .keyboardType(.URL)
         } header: {
-            Text("Endpoint")
+            Text("Point d’accès")
         } footer: {
-            Text("Default is OpenAI. Point this at any OpenAI-compatible API (OpenRouter, a local server, etc.). No trailing slash.")
+            Text("OpenAI par défaut. Tu peux indiquer une API compatible, par exemple OpenRouter ou un serveur local. Retire le / final.")
         }
 
         // Help
         Section {
             Link(destination: URL(string: "https://platform.openai.com/api-keys")!) {
                 HStack {
-                    Text("Get API Key")
+                    Text("Obtenir une clé API")
                     Spacer()
                     Image(systemName: "arrow.up.right.square").foregroundColor(.secondary)
                 }
             }
         } header: {
-            Text("Help")
+            Text("Aide")
         } footer: {
-            Text("OpenAI is a cloud backend for text and vision (photos). Useful for verifying the cloud command + camera path.")
+            Text("OpenAI traite le texte et les photos en ligne.")
         }
     }
 
@@ -128,9 +128,9 @@ struct OpenAISettingsView: View {
     private var subscriptionSections: some View {
         Section {
             if isSignedIn {
-                Label("Signed in to ChatGPT", systemImage: "checkmark.circle.fill")
+                Label("Connecté à ChatGPT", systemImage: "checkmark.circle.fill")
                     .foregroundColor(.green)
-                Button("Sign Out", role: .destructive) {
+                Button("Se déconnecter", role: .destructive) {
                     OAuthTokenStore.shared.signOut(ChatGPTSubscription.provider)
                     isSignedIn = false
                     subscriptionModels = []
@@ -140,7 +140,7 @@ struct OpenAISettingsView: View {
                     Task { await signIn() }
                 } label: {
                     HStack {
-                        Text("Sign in with ChatGPT")
+                        Text("Se connecter avec ChatGPT")
                         Spacer()
                         if isSigningIn { ProgressView() }
                     }
@@ -148,32 +148,32 @@ struct OpenAISettingsView: View {
                 .disabled(isSigningIn)
             }
         } header: {
-            Text("Account")
+            Text("Compte")
         } footer: {
             if let subscriptionError {
                 Label(subscriptionError, systemImage: "exclamationmark.triangle.fill")
                     .foregroundColor(.orange).font(.caption)
             } else {
-                Text("Signs in the same way as the Codex CLI. This isn't an official OpenAI API, so it can change or stop working.")
+                Text("Connexion identique à celle de Codex CLI. Cette interface n’est pas une API officielle d’OpenAI et peut changer ou cesser de fonctionner.")
             }
         }
 
         Section {
             if subscriptionModels.isEmpty {
-                TextField("Model", text: $subscriptionModel)
+                TextField("Modèle", text: $subscriptionModel)
                     .autocapitalization(.none)
                     .autocorrectionDisabled()
             } else {
-                Picker("Model", selection: $subscriptionModel) {
+                Picker("Modèle", selection: $subscriptionModel) {
                     ForEach(modelChoices) { model in
                         Text(model.displayName).tag(model.slug)
                     }
                 }
             }
         } header: {
-            Text("Model")
+            Text("Modèle")
         } footer: {
-            Text("Models available on your plan. Smaller models answer faster, which matters for voice.")
+            Text("Modèles disponibles avec ton abonnement. Les plus petits répondent plus vite à l’oral.")
         }
     }
 

@@ -379,7 +379,7 @@ final class OpenClawService: ObservableObject {
             ],
             "caps": [String](), // Empty array like xmeta
             "auth": ["token": authToken],
-            "locale": "en-US",
+            "locale": "fr-FR",
             "userAgent": "OpenVision/1.0.0"
         ]
 

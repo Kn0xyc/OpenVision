@@ -50,7 +50,7 @@ struct OnboardingView: View {
                 // Navigation buttons
                 HStack {
                     if currentPage > 0 {
-                        Button("Back") {
+                        Button("Retour") {
                             withAnimation {
                                 currentPage -= 1
                             }
@@ -67,7 +67,7 @@ struct OnboardingView: View {
                             }
                         } label: {
                             HStack {
-                                Text("Next")
+                                Text("Suivant")
                                 Image(systemName: "arrow.right")
                             }
                             .foregroundColor(.white)
@@ -145,7 +145,7 @@ private struct WelcomePage: View {
                     .font(.system(size: 42, weight: .bold))
                     .foregroundColor(.white)
 
-                Text("Your glasses. Your AI. Your rules.")
+                Text("Tes lunettes. Ton IA. Tes choix.")
                     .font(.title3)
                     .foregroundColor(.white.opacity(0.7))
             }
@@ -170,7 +170,7 @@ private struct FeaturesPage: View {
         VStack(spacing: 32) {
             Spacer()
 
-            Text("Powerful Features")
+            Text("Ce que tu peux faire")
                 .font(.title)
                 .fontWeight(.bold)
                 .foregroundColor(.white)
@@ -179,29 +179,29 @@ private struct FeaturesPage: View {
                 FeatureRow(
                     icon: "mic.fill",
                     color: .blue,
-                    title: "Voice Control",
-                    description: "Say \"Ok Vision\" to activate. Hands-free interaction."
+                    title: "Commandes vocales",
+                    description: "Dis « Édith » pour parler sans toucher ton téléphone."
                 )
 
                 FeatureRow(
                     icon: "camera.fill",
                     color: .purple,
-                    title: "Smart Vision",
-                    description: "AI sees what you see through your glasses."
+                    title: "Vision assistée",
+                    description: "L’IA peut décrire ce que tu regardes avec tes lunettes."
                 )
 
                 FeatureRow(
                     icon: "bolt.fill",
                     color: .orange,
-                    title: "56+ Tools",
-                    description: "From web search to smart home control."
+                    title: "Plus de 56 outils",
+                    description: "De la recherche en ligne à la maison connectée."
                 )
 
                 FeatureRow(
                     icon: "lock.shield.fill",
                     color: .green,
-                    title: "Privacy First",
-                    description: "Wake word means you control when AI listens."
+                    title: "Vie privée",
+                    description: "Le mot d’activation te permet de choisir quand interpeller l’assistante."
                 )
             }
             .padding(.horizontal, 24)
@@ -264,7 +264,7 @@ private struct SetupPage: View {
         VStack(spacing: 32) {
             Spacer()
 
-            Text("Quick Setup")
+            Text("Configuration rapide")
                 .font(.title)
                 .fontWeight(.bold)
                 .foregroundColor(.white)
@@ -272,26 +272,26 @@ private struct SetupPage: View {
             VStack(spacing: 20) {
                 SetupStep(
                     number: 1,
-                    title: "Choose AI Backend",
-                    description: "OpenClaw for tools & tasks, or Gemini Live for conversation"
+                    title: "Choisis ton IA",
+                    description: "OpenClaw pour les outils et les tâches, Gemini Live pour la conversation en direct."
                 )
 
                 SetupStep(
                     number: 2,
-                    title: "Add Credentials",
-                    description: "Enter your gateway URL or API key in Settings"
+                    title: "Ajoute tes identifiants",
+                    description: "Saisis l’adresse de ta passerelle ou ta clé API."
                 )
 
                 SetupStep(
                     number: 3,
-                    title: "Connect Glasses",
-                    description: "Register your Meta Ray-Bans (or use iPhone camera)"
+                    title: "Connecte tes lunettes",
+                    description: "Enregistre tes lunettes Meta ou utilise la caméra de l’iPhone."
                 )
 
                 SetupStep(
                     number: 4,
-                    title: "Start Talking",
-                    description: "Say \"Ok Vision\" and ask anything"
+                    title: "Pose ta première question",
+                    description: "Dis « Édith » puis pose ta question."
                 )
             }
             .padding(.horizontal, 24)
@@ -381,12 +381,12 @@ private struct GetStartedPage: View {
                     .foregroundColor(.white)
             }
 
-            Text("You're All Set!")
+            Text("Tout est prêt !")
                 .font(.title)
                 .fontWeight(.bold)
                 .foregroundColor(.white)
 
-            Text("Configure your AI backend in Settings and start your first conversation.")
+            Text("Configure ton IA dans les réglages pour commencer.")
                 .font(.body)
                 .foregroundColor(.white.opacity(0.7))
                 .multilineTextAlignment(.center)
@@ -400,7 +400,7 @@ private struct GetStartedPage: View {
                     hasCompletedOnboarding = true
                 }
             } label: {
-                Text("Get Started")
+                Text("Commencer")
                     .font(.headline)
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)

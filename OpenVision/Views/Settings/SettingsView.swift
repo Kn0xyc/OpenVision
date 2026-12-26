@@ -4,6 +4,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @AppStorage("edith.rapports") private var rapportsVisuels = false
     // MARK: - Environment
 
     @EnvironmentObject var settingsManager: SettingsManager
@@ -20,7 +21,7 @@ struct SettingsView: View {
                         AIBackendSettingsView()
                     } label: {
                         HStack {
-                            Label("AI Backend", systemImage: "cpu")
+                            Label("Moteur d’IA", systemImage: "cpu")
                             Spacer()
                             Text(settingsManager.settings.aiBackend.displayName)
                                 .foregroundColor(.secondary)
@@ -35,7 +36,7 @@ struct SettingsView: View {
                         WebSearchSettingsView()
                     } label: {
                         HStack {
-                            Label("Web Search", systemImage: "magnifyingglass")
+                            Label("Recherche sur le Web", systemImage: "magnifyingglass")
                             Spacer()
                             Text(webSearchSummary)
                                 .font(.caption)
@@ -43,19 +44,19 @@ struct SettingsView: View {
                         }
                     }
 
-                    // Only show for Gemini Live (OpenClaw has its own system prompt & memories)
-                    if settingsManager.settings.aiBackend == .geminiLive {
+                    if [.geminiLive, .openAI, .grok, .hermes, .localGemma].contains(settingsManager.settings.aiBackend) {
                         NavigationLink {
                             AdditionalInstructionsView()
                         } label: {
-                            Label("Custom Instructions", systemImage: "text.quote")
+                            Label("Instructions personnalisées", systemImage: "text.quote")
                         }
-
+                    }
+                    if settingsManager.settings.aiBackend == .geminiLive {
                         NavigationLink {
                             MemoriesView()
                         } label: {
                             HStack {
-                                Label("Memories", systemImage: "brain")
+                                Label("Mémoire", systemImage: "brain")
                                 Spacer()
                                 Text("\(settingsManager.settings.memories.count)")
                                     .foregroundColor(.secondary)
@@ -63,7 +64,17 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text("AI")
+                    Text("IA")
+                }
+
+                Section {
+                    Toggle("Rapports visuels avec ChatGPT", isOn: $rapportsVisuels)
+                    NavigationLink("Connexion à ChatGPT") { OpenAISettingsView() }
+                    NavigationLink("Hermes sur llm-server") { HermesSettingsView() }
+                } header: {
+                    Text("Édith")
+                } footer: {
+                    Text("Connecte ChatGPT, puis choisis Hermes comme moteur principal. Dis « Édith, fais-moi un rapport sur ChatGPT de ce que je regarde ». Une image des lunettes et la demande seront envoyées à ChatGPT, sans passer par Hermes. Le rapport reste dans l’historique local. Tu peux le partager ou le copier dans ChatGPT.")
                 }
 
                 // Hardware Section
@@ -72,7 +83,7 @@ struct SettingsView: View {
                         GlassesSettingsView()
                     } label: {
                         HStack {
-                            Label("Glasses", systemImage: "eyeglasses")
+                            Label("Lunettes", systemImage: "eyeglasses")
                             Spacer()
                             if glassesManager.isRegistered {
                                 Image(systemName: "checkmark.circle.fill")
@@ -84,7 +95,7 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Hardware")
+                    Text("Matériel")
                 }
 
                 // Voice Section
@@ -93,19 +104,19 @@ struct SettingsView: View {
                         VoiceSettingsView()
                     } label: {
                         HStack {
-                            Label("Voice Control", systemImage: "mic.fill")
+                            Label("Commandes vocales", systemImage: "mic.fill")
                             Spacer()
                             if settingsManager.settings.wakeWordEnabled {
                                 Text(settingsManager.settings.wakeWord)
                                     .foregroundColor(.secondary)
                             } else {
-                                Text("Off")
+                                Text("Désactivé")
                                     .foregroundColor(.secondary)
                             }
                         }
                     }
                 } header: {
-                    Text("Voice")
+                    Text("Voix")
                 }
 
                 // Advanced Section
@@ -113,24 +124,24 @@ struct SettingsView: View {
                     NavigationLink {
                         DocumentsSettingsView()
                     } label: {
-                        Label("My Documents", systemImage: "books.vertical")
+                        Label("Mes documents", systemImage: "books.vertical")
                     }
 
                     NavigationLink {
                         TelemetrySettingsView()
                     } label: {
-                        Label("Telemetry", systemImage: "chart.line.uptrend.xyaxis")
+                        Label("Télémétrie", systemImage: "chart.line.uptrend.xyaxis")
                     }
 
                     Toggle(isOn: $settingsManager.settings.autoReconnect) {
-                        Label("Auto-Reconnect", systemImage: "arrow.triangle.2.circlepath")
+                        Label("Reconnexion automatique", systemImage: "arrow.triangle.2.circlepath")
                     }
 
                     Toggle(isOn: $settingsManager.settings.showTranscripts) {
-                        Label("Show Transcripts", systemImage: "text.bubble")
+                        Label("Afficher les transcriptions", systemImage: "text.bubble")
                     }
                 } header: {
-                    Text("Advanced")
+                    Text("Options avancées")
                 }
 
                 // About Section
@@ -143,19 +154,19 @@ struct SettingsView: View {
                     }
 
                     Link(destination: URL(string: "https://github.com/rayl15/OpenVision")!) {
-                        Label("GitHub Repository", systemImage: "link")
+                        Label("Dépôt GitHub", systemImage: "link")
                     }
 
                     Link(destination: URL(string: "https://github.com/openclaw/openclaw")!) {
-                        Label("Get OpenClaw", systemImage: "arrow.up.right.square")
+                        Label("Obtenir OpenClaw", systemImage: "arrow.up.right.square")
                     }
                 } header: {
-                    Text("About")
+                    Text("À propos")
                 } footer: {
-                    Text("OpenVision is open source under the MIT license.")
+                    Text("OpenVision est un logiciel libre sous licence MIT.")
                 }
             }
-            .navigationTitle("Settings")
+            .navigationTitle("Réglages")
         }
     }
 

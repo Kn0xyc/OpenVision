@@ -88,13 +88,13 @@ enum HermesGatewayError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .notSignedIn: return "Sign in to your Hermes web UI in Settings → Hermes."
-        case .connectFailed(let detail): return "Couldn't connect to Hermes: \(detail)"
-        case .rpc(_, let message): return "Hermes error: \(message)"
-        case .turnFailed(let message): return "Hermes couldn't answer: \(message)"
-        case .disconnected: return "The connection to Hermes dropped. Try again."
-        case .timedOut: return "Hermes took too long to answer."
-        case .busy: return "Hermes is still working on your last request."
+        case .notSignedIn: return "Connecte-toi au tableau de bord Hermes dans les réglages."
+        case .connectFailed(let detail): return "Connexion à Hermes impossible. \(detail)"
+        case .rpc(_, let message): return "Erreur Hermes. \(message)"
+        case .turnFailed(let message): return "Hermes n’a pas pu répondre. \(message)"
+        case .disconnected: return "Connexion à Hermes interrompue. Réessaie."
+        case .timedOut: return "Hermes a mis trop de temps à répondre."
+        case .busy: return "Hermes traite encore ta demande précédente."
         }
     }
 }
@@ -237,7 +237,7 @@ final class HermesGatewayClient {
     /// text preamble instead.
     private func submit(_ text: String, session: String) async throws -> HermesJSON {
         do {
-            return try await call("prompt.submit", ["session_id": session, "text": text, "surface": "voice-live"], timeout: 30)
+            return try await call("prompt.submit", ["session_id": session, "text": HermesService.voicePreamble + text, "surface": "voice-live"], timeout: 30)
         } catch HermesGatewayError.rpc(code: 4000, let message) where Self.rejectedParam(message) == "surface" {
             NSLog("[HermesGW] this Hermes has no voice surface, sending the voice note in the prompt")
             return try await call("prompt.submit", ["session_id": session, "text": HermesService.voicePreamble + text], timeout: 30)
@@ -266,7 +266,7 @@ final class HermesGatewayClient {
             return rest.isEmpty ? nil : rest
         }
         let words = trimmed.split(separator: " ", omittingEmptySubsequences: true)
-        guard words.count >= 2, words[0].lowercased().trimmingCharacters(in: .punctuationCharacters) == "slash" else { return nil }
+        guard words.count >= 2, ["slash"].contains(words[0].lowercased().trimmingCharacters(in: .punctuationCharacters)) else { return nil }
         return words.dropFirst().joined(separator: " ")
     }
 
@@ -330,24 +330,24 @@ final class HermesGatewayClient {
         }
         let firstWord = spoken.split(separator: " ").first.map(String.init) ?? spoken
         guard let match = Self.matchSlashCommand(spoken, canon: commandCanon ?? [:]) else {
-            return "Hermes has no command called \(firstWord)."
+            return "Hermes ne connaît pas la commande \(firstWord)."
         }
         NSLog("[HermesGW] slash %@ (argument: %@)", match.command, match.argument.isEmpty ? "-" : "yes")
 
         if match.command == "/new" {
             guard await startNewConversation() else {
-                return "A new chat reset is already in progress."
+                return "Une nouvelle conversation est déjà en cours de création."
             }
-            return "Started a new chat."
+            return "Nouvelle conversation ouverte."
         }
 
         if Self.confirmedCommands.contains(match.command) {
             // These change or throw away state (or approvals): one misheard utterance mustn't.
             let spokenName = match.command.dropFirst()
-            guard let askUser else { return "Run /\(spokenName) from Hermes itself." }
-            let reply = await askUser("Run \(spokenName) on Hermes? Say yes or no.")
+            guard let askUser else { return "Exécute /\(spokenName) directement dans Hermes." }
+            let reply = await askUser("Exécuter \(spokenName) sur Hermes ? Réponds par oui ou non.")
             guard isCurrent(generation) else { throw CancellationError() }
-            guard Self.isYes(reply) else { return "Okay, I didn't run \(spokenName)." }
+            guard Self.isYes(reply) else { return "Je n’ai pas exécuté \(spokenName)." }
         }
 
         let session = try await ensureSession(generation: generation)
@@ -362,7 +362,7 @@ final class HermesGatewayClient {
                 argument = id
             } else if !models.isEmpty {
                 // Better to ask again than to switch to a model the user didn't name.
-                return "Hermes has no model like \(argument)."
+                return "Aucun modèle Hermes ne correspond à \(argument)."
             }
         }
         var command = argument.isEmpty ? match.command : "\(match.command) \(argument)"
@@ -387,7 +387,7 @@ final class HermesGatewayClient {
                 .compactMap { $0 as? String }.map(Self.speakable).filter { !$0.isEmpty }
             return parts.isEmpty ? "Done." : parts.joined(separator: " ")
         }
-        return "Done."
+        return "Terminé."
     }
 
     /// Model ids from signed-in providers (model.options), or none if the call fails.
@@ -894,8 +894,8 @@ final class HermesGatewayClient {
         let choices = params["choices"] as? [String] ?? ["once", "deny"]
         guard choices.contains("once"), let askUser else { return "deny" }
         let what = (params["description"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            ?? (params["command"] as? String).map { "run \($0)" } ?? "use a tool"
-        let reply = await askUser("Hermes wants to \(what). Should it go ahead? Say yes or no.")
+            ?? (params["command"] as? String).map { "exécuter \($0)" } ?? "utiliser un outil"
+        let reply = await askUser("Hermes demande ton autorisation pour \(what). Réponds par oui ou non.")
         return Self.isYes(reply) ? "once" : "deny"
     }
 
@@ -906,7 +906,7 @@ final class HermesGatewayClient {
         for question in questions {
             guard let qid = question["qid"] as? String, let text = question["question"] as? String else { continue }
             let options = (question["choices"] as? [String]).map { " Options: " + $0.joined(separator: ", ") + "." } ?? ""
-            guard let reply = await askUser("Hermes asks: \(text)\(options)") else { return nil }
+            guard let reply = await askUser("Hermes te demande : \(text)\(options)") else { return nil }
             answers[qid] = reply
         }
         return answers
@@ -918,7 +918,8 @@ final class HermesGatewayClient {
         guard let reply else { return false }
         let lower = reply.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
         let words = lower.components(separatedBy: CharacterSet.letters.inverted).filter { !$0.isEmpty }
-        let no: Set<String> = ["no", "nope", "nah", "dont", "deny", "stop", "cancel", "not", "never"]
+        if words == ["oui"] || words == ["oui", "je", "confirme"] || words == ["je", "confirme"] { return true }
+        let no: Set<String> = ["non", "pas", "annule", "jamais", "refuse", "ne", "oui", "no", "nope", "nah", "dont", "deny", "stop", "cancel", "not", "never"]
         if words.contains(where: no.contains) || lower.contains("don't") || lower.contains("do not") { return false }
         let yes: Set<String> = ["yes", "yeah", "yep", "sure", "ok", "okay", "allow", "approve", "approved", "proceed"]
         return words.contains(where: yes.contains) || lower.contains("go ahead") || lower.contains("do it")

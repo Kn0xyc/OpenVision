@@ -27,8 +27,8 @@ struct ConversationListView: View {
                     conversationList
                 }
             }
-            .navigationTitle("History")
-            .searchable(text: $searchText, prompt: "Search conversations")
+            .navigationTitle("Historique")
+            .searchable(text: $searchText, prompt: "Rechercher une conversation")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
@@ -52,10 +52,10 @@ struct ConversationListView: View {
                 .font(.system(size: 60))
                 .foregroundColor(.secondary)
 
-            Text("No conversations yet")
+            Text("Aucune conversation")
                 .font(.headline)
 
-            Text("Start a conversation with the AI assistant to see your history here.")
+            Text("Lance une conversation depuis l’onglet Voix.")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -161,12 +161,12 @@ struct ConversationDetailView: View {
                 Button {
                     // Continue this conversation: make it current (new messages append to it)
                     // and reload its recent exchanges as the model's live context, so the next
-                    // "Ok Vision" follow-up picks up where it left off.
+                    // "Édith" follow-up picks up where it left off.
                     ConversationManager.shared.resumeConversation(conversation)
                     ConversationContext.shared.seed(from: conversation)
                     resumed = true
                 } label: {
-                    Label(resumed ? "Resumed" : "Continue", systemImage: resumed ? "checkmark.circle" : "arrow.right.circle")
+                    Label(resumed ? "Reprise" : "Continuer", systemImage: resumed ? "checkmark.circle" : "arrow.right.circle")
                 }
                 .disabled(resumed)
             }

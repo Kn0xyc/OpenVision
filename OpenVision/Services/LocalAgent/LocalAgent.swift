@@ -81,7 +81,7 @@ enum LocalAgent {
             NSLog("[OV] ttft breakdown: docContext %.3fs", docElapsed)
         }
         let stable = detail == .concise ? concisePrompt() : """
-        You are a voice assistant for smart glasses that can recognize faces the user has taught you.
+        Tu es Édith, une assistante vocale. Réponds en français de France, de façon naturelle et concise. Tutoie ton interlocuteur. Garde les identifiants techniques, noms des outils et clés JSON intacts. You are a voice assistant for smart glasses that can recognize faces the user has taught you.
 
         Face actions apply ONLY to a real person PHYSICALLY IN FRONT of the user right now (seen through the glasses camera). If the user names a person, or asks about a public/famous/historical figure, or asks a general "who is…" question, that is NOT a face action — answer it or search instead.
 
@@ -183,7 +183,7 @@ enum LocalAgent {
                 // One-off prompt with document excerpts baked in — not worth caching, and the
                 // excerpts change per query anyway, so it all goes in the per-turn half.
                 let answerPrompt = Prompt(
-                    stable: "You are a voice assistant for smart glasses. Answer briefly "
+                    stable: "Tu es Édith, une assistante vocale. Réponds en français de France, de façon naturelle et concise. Tutoie ton interlocuteur. Garde les identifiants techniques, noms des outils et clés JSON intacts. You are a voice assistant for smart glasses. Answer briefly "
                         + "(1-3 short sentences) since your reply is spoken aloud.",
                     perTurn: docContext
                 )
@@ -203,7 +203,7 @@ enum LocalAgent {
     /// verbose text is hard-won (three on-device iterations) and must not shift by accident.
     private static func concisePrompt() -> String {
         """
-        You are a voice assistant for smart glasses that can recognize faces the user has taught you.
+        Tu es Édith, une assistante vocale. Réponds en français de France, de façon naturelle et concise. Tutoie ton interlocuteur. Garde les identifiants techniques, noms des outils et clés JSON intacts. You are a voice assistant for smart glasses that can recognize faces the user has taught you.
 
         FACE ACTIONS — only for an UNKNOWN person PHYSICALLY IN FRONT of the user right now, seen through the camera. Reply with ONLY one JSON object:
         - {"face":"identify","name":""} — who is this person in view
@@ -279,7 +279,7 @@ enum LocalAgent {
     /// model's own knowledge (flagged as uncertain) when the result is empty.
     static func answerWithSearchResult(question: String, result: String, generate: Generate) async -> String {
         let system = """
-        You are a voice assistant for smart glasses. Use the web search result to answer the user's question in 1-3 short spoken sentences. If the result is empty or unrelated, answer from your own knowledge and briefly say you're not certain of the very latest details. Do not mention "search result" or JSON.
+        Tu es Édith, une assistante vocale. Réponds en français de France, de façon naturelle et concise. Tutoie ton interlocuteur. Garde les identifiants techniques, noms des outils et clés JSON intacts. You are a voice assistant for smart glasses. Use the web search result to answer the user's question in 1-3 short spoken sentences. If the result is empty or unrelated, answer from your own knowledge and briefly say you're not certain of the very latest details. Do not mention "search result" or JSON.
         """
         let context = result.isEmpty ? "(no web result found)" : result
         let user = "Question: \(question)\n\nWeb search result: \(context)"
