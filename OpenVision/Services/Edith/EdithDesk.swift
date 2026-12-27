@@ -401,7 +401,7 @@ actor EdithTracker {
         let request = VNTrackObjectRequest(detectedObjectObservation: target)
         request.trackingLevel = .fast
         do {
-            try sequence.perform([request], on: jpeg)
+            try sequence.perform([request], onImageData: jpeg)
             if let box = request.results?.first as? VNDetectedObjectObservation, box.confidence > 0.45 {
                 self.target = box
                 failures = 0

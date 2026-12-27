@@ -10,7 +10,7 @@ on:
       runner:
         description: "GitHub-hosted macOS runner"
         required: true
-        default: xcode-27
+        default: macos-26
         type: choice
         options:
           - xcode-27
@@ -41,7 +41,8 @@ on:
 
 concurrency:
   group: altstore-ipa-${{ github.ref }}
-  cancel-in-progress: true
+  # A manual retry must not interrupt a build that already has a Mac.
+  cancel-in-progress: false
 
 jobs:
   build-ipa:
@@ -113,7 +114,7 @@ jobs:
         run: |
           set -euxo pipefail
           chmod +x scripts/package-unsigned-ipa.sh
-          scripts/package-unsigned-ipa.sh
+          scripts/package-unsigned-ipa.sh 2>&1 | tee edith-build.log
 
       - name: Verify IPA integrity
         id: verify
@@ -158,8 +159,12 @@ jobs:
             echo "- Signing: **unsigned** (AltStore Classic re-signs on the PC/iPhone)"
             echo "- Meta DAT: \`META_APP_ID=0\` (Developer Mode; attestation skipped)"
             echo "- Secrets in Actions: **none** (no Apple ID, no ChatGPT/OpenAI keys)"
-            echo "- IPA sha256: \`${{ steps.verify.outputs.sha256 }}\`"
-            echo "- IPA size: \`${{ steps.verify.outputs.size_bytes }}\` bytes"
+            if [[ "${{ steps.verify.outcome }}" == success ]]; then
+              echo "- IPA sha256: \`${{ steps.verify.outputs.sha256 }}\`"
+              echo "- IPA size: \`${{ steps.verify.outputs.size_bytes }}\` bytes"
+            else
+              echo "- IPA verification did not complete successfully."
+            fi
             echo ""
             echo "### Limitations"
             echo "- Free Apple ID / AltStore: ~7-day cert (Apple policy; stores cannot remove it)."
@@ -173,6 +178,7 @@ jobs:
         with:
           name: xcodebuild-logs-altstore
           path: |
+            edith-build.log
             DerivedData/Logs/Build/*.xcactivitylog
             DerivedData/Logs/**/*.log
           if-no-files-found: ignore
