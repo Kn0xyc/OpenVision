@@ -3,6 +3,7 @@ import PhotosUI
 
 enum EdithPage: String, CaseIterable {
     case home = "Édith"
+    case relay = "Relais V4"
     case field = "Terrain"
     case voice = "Voix et écoute"
     case inspection = "Inspection"
@@ -15,6 +16,7 @@ enum EdithPage: String, CaseIterable {
     var icon: String {
         switch self {
         case .home: return "square.grid.2x2.fill"
+        case .relay: return "square.stack.3d.up.fill"
         case .field: return "checklist"
         case .voice: return "waveform.circle"
         case .inspection: return "doc.viewfinder"
@@ -29,6 +31,7 @@ enum EdithPage: String, CaseIterable {
     var commands: [String] {
         switch self {
         case .home: return ["ouvre le tableau de bord"]
+        case .relay: return ["ouvre le relais", "ouvre les outils"]
         case .field: return ["ouvre le mode terrain", "ouvre la liste"]
         case .voice: return ["ouvre les reglages de la voix"]
         case .inspection: return ["ouvre les rapports", "ouvre l inspection"]
@@ -65,6 +68,8 @@ struct EdithPanel: View {
     @ObservedObject var model: VoiceAgentViewModel
     @ObservedObject private var desk = EdithDesk.shared
     @ObservedObject private var glasses = GlassesManager.shared
+    @ObservedObject private var relay = EdithRelay.shared
+    @ObservedObject private var settings = SettingsManager.shared
     @Environment(\.dismiss) private var dismiss
     @AppStorage("edith.autoPause") private var autoPause = false
     @AppStorage("edith.detail") private var detail = true
@@ -101,11 +106,17 @@ struct EdithPanel: View {
                 if !desk.message.isEmpty { Text(desk.message).foregroundStyle(.secondary) }
                 switch model.edithPage {
                 case .home: dashboard
+                case .relay: EdithTools(model: model)
                 case .field:
                     EdithField(model: model)
                 case .voice:
                     Section("Voix et conversation") {
-                        Text("Moteur sélectionné · " + model.settingsManager.settings.ttsEngine.displayName)
+                        Text("Moteur sélectionné · " + settings.settings.ttsEngine.displayName)
+                        Text(relay.status).font(.footnote)
+                        if relay.canSpeak && settings.settings.ttsEngine != .edithVoice {
+                            Button("Activer la voix Édith sur mon serveur") { settings.settings.ttsEngine = .edithVoice }
+                            Text("Les réponses à prononcer seront envoyées au relais.").font(.footnote)
+                        }
                         NavigationLink("Voix française · écouter et régler") { VoiceSelectionView() }
                         NavigationLink("Moteur vocal, micro et arrière-plan") { VoiceSettingsView() }
                         Text("Le débit et la hauteur s’appliquent à la synthèse Apple. Les conversations audio directes utilisent la voix du fournisseur.").font(.footnote)
@@ -124,6 +135,11 @@ struct EdithPanel: View {
                 case .guide: guide
                 }
             }
+            .navigationDestination(item: $model.relayTool) { route in
+                EdithToolDetail(route: route, model: model)
+            }
+            .task(id: settings.settings.hermesServerURL) { await relay.refresh() }
+            .onChange(of: settings.settings.hermesAPIKey) { _, _ in Task { await relay.refresh(force: true) } }
             .navigationTitle(model.edithPage.rawValue)
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $model.connections) { EdithConnections(model: model) }
@@ -152,6 +168,9 @@ struct EdithPanel: View {
                 if !desk.suggestion.isEmpty { Text(desk.suggestion) }
                 if !glasses.powerAlert.isEmpty { Text(glasses.powerAlert).foregroundStyle(.orange) }
             }
+            Section {
+                Button { model.edithPage = .relay } label: { Label(relay.status, systemImage: "network") }
+            }
             Section("Accès rapides") {
                 ForEach(Array(EdithPage.allCases.dropFirst()), id: \.self) { page in
                     Button { model.edithPage = page } label: {
@@ -172,6 +191,7 @@ struct EdithPanel: View {
 
     private func subtitle(_ page: EdithPage) -> String {
         switch page {
+        case .relay: return "Vision, documents, recherche, météo et suggestions"
         case .field: return "Comparer deux lectures et suivre une procédure"
         case .voice: return "Écouter les voix, régler le débit et l’arrière-plan"
         case .inspection: return "Photos, lecture de texte, PDF et rapports ChatGPT"
@@ -234,7 +254,10 @@ struct EdithPanel: View {
     }
 
     private var guide: some View {
-        let examples = ["Retrouve cette vue", "Où ai-je déjà vu ça ?", "Ouvre le mode terrain", "Prends une référence", "Qu’est-ce qui a changé ?",
+        let examples = ["Ouvre le relais", "Analyse cette vue", "Compare les deux vues", "Ouvre mes documents",
+                        "Ouvre la météo", "Ouvre la recherche web", "Montre mes suggestions", "Affiche les profils",
+                        "Affiche les connecteurs", "Ouvre la confidentialité", "Localise un lieu", "Exporte ma mémoire",
+                        "Retrouve cette vue", "Où ai-je déjà vu ça ?", "Ouvre le mode terrain", "Prends une référence", "Qu’est-ce qui a changé ?",
                         "Étape suivante", "Étape précédente", "Répète l’étape", "Reprends la liste",
                         "Ouvre les réglages de la voix", "Ouvre mon espace", "Ouvre les rapports", "Ouvre les missions", "Ouvre la mémoire",
                         "Ouvre les services", "Ouvre les réglages des lunettes", "Affiche les commandes",
@@ -348,6 +371,8 @@ struct EdithPanel: View {
     private var inspection: some View {
         Section("Inspection · \(desk.photos.count)/6") {
             inputs
+            Button("Analyse visuelle sur le relais") { model.relayTool = .vision }
+            Button("Comparer deux vues sur le relais") { model.relayTool = .compare }
             Toggle("Rapports avec ChatGPT", isOn: $reports)
             Text("Dis « Commence une inspection », puis « Ajoute cette image au rapport ». Les vues restent en mémoire jusqu’à la fermeture de l’app ou la création du rapport.").font(.footnote)
             ForEach(Array(desk.photos.enumerated()), id: \.offset) { index, photo in
@@ -397,6 +422,7 @@ struct EdithPanel: View {
         Section("Mémoire locale · \(desk.entries.count)/100") {
             NavigationLink("Mémoire sur le serveur") { EdithServerMemory() }
             Text("Dis « Retrouve cette vue » pour comparer ce que tu regardes aux photos mémorisées sur l’iPhone.").font(.footnote)
+            Button("Exporter les souvenirs du serveur") { model.relayTool = .export }
             TextField("Nouveau souvenir", text: $note, axis: .vertical)
             Button("Mémoriser") {
                 do { try desk.remember(note); note = "" }

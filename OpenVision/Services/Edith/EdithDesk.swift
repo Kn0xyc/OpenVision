@@ -24,6 +24,7 @@ struct EdithJob: Identifiable, Codable {
         case "queued": return "En attente"
         case "running": return "En cours"
         case "done": return "Terminée"
+        case "cancelled": return "Annulée"
         case "failed": return "Échec ou délai dépassé"
         default: return "Expirée ou introuvable"
         }
@@ -407,7 +408,8 @@ extension EdithDesk {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             let (response, status) = try await URLSession.shared.data(for: req)
-            guard (status as? HTTPURLResponse)?.statusCode == (method == "POST" ? 200 : 204) else { throw URLError(.badServerResponse) }
+            let code = (status as? HTTPURLResponse)?.statusCode ?? 0
+            guard code == (method == "POST" ? 200 : 204) else { message = RelayProblem.http(code).reason; return }
             switch method {
             case "POST":
                 results = try JSONDecoder().decode([EdithHit].self, from: response)

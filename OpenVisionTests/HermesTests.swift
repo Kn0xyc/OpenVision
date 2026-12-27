@@ -20,6 +20,23 @@ final class HermesTests: XCTestCase {
         XCTAssertEqual(EdithDesk.normalize("Étape précédente"), "etape precedente")
     }
 
+    func testFunnelUsesHTTPSWhenSchemeOmitted() {
+        XCTAssertEqual(HermesService.apiBase(from: "mac.test.ts.net:8443")?.absoluteString,
+                       "https://mac.test.ts.net:8443/v1")
+    }
+
+    func testRelayVisionAndDocumentBoundaries() {
+        XCTAssertTrue(EdithRelay.validID("5571a7722322f556"))
+        for bad in ["..", "/a", "a?b", "%2F", "", "a:b"] { XCTAssertFalse(EdithRelay.validID(bad)) }
+        let rejected: [String: Any] = ["usable": false, "advice": "Rapproche-toi.", "ocr": "FAUX"]
+        XCTAssertEqual(EdithRelay.describe(rejected), "Rapproche-toi.")
+        let reading: [String: Any] = ["confidence": 0.7, "ocr": "VLAN 42"]
+        XCTAssertTrue(EdithRelay.describe(reading).contains("incertaine"))
+        XCTAssertTrue(EdithRelay.describe(reading).contains("VLAN 42"))
+        XCTAssertEqual(EdithEndpoint.spoken(EdithDesk.normalize("Compare les deux vues")), .compare)
+        XCTAssertEqual(EdithJob(id: "test", status: "cancelled", result: "").label, "Annulée")
+    }
+
     // MARK: - Server address
 
     func testAPIBaseAcceptsCommonForms() {

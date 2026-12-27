@@ -36,7 +36,7 @@ final class CloudTTSService: ObservableObject {
         name: "Édith",
         isReady: {
             let config = SettingsManager.shared.settings
-            return HermesService.apiBase(from: config.hermesServerURL)?.scheme == "https"
+            return EdithRelay.shared.canSpeak && HermesService.apiBase(from: config.hermesServerURL)?.scheme == "https"
                 && !config.hermesAPIKey.isEmpty
         },
         selectedVoice: { "siwis" },

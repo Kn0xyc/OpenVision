@@ -10,6 +10,7 @@ struct VoiceSettingsView: View {
     @EnvironmentObject var settingsManager: SettingsManager
 
 
+    @ObservedObject private var relay = EdithRelay.shared
     @ObservedObject private var piper = CloudTTSService.edith
     @AppStorage("edith.piperSpeed") private var piperSpeed = 1.0
     @AppStorage("edith.continueAudio") private var continueAudio = true
@@ -140,12 +141,13 @@ struct VoiceSettingsView: View {
             Section {
                 Picker("Synthèse vocale", selection: $settingsManager.settings.ttsEngine) {
                     ForEach(TTSEngineType.allCases) { engine in
-                        Text(engine.displayName).tag(engine)
+                        Text(engine.displayName).tag(engine).disabled(engine == .edithVoice && !relay.canSpeak)
                     }
                 }
 
                 switch settingsManager.settings.ttsEngine {
                 case .edithVoice:
+                    if !relay.canSpeak { Text("Piper indisponible · voix Apple de secours").foregroundStyle(.orange) }
                     Text("Débit · \(Int((piperSpeed * 100).rounded())) %")
                     Slider(value: $piperSpeed, in: 0.82...1.18, step: 0.01)
                     Button(piper.isSpeaking ? "Arrêter" : "Écouter la voix du serveur") {
@@ -215,6 +217,8 @@ struct VoiceSettingsView: View {
                         OpenAISettingsView()
                     }
                 }
+                Button("Vérifier la voix du relais") { Task { await relay.refresh(force: true) } }.disabled(relay.checking)
+                Text(relay.status).font(.footnote)
             } header: {
                 Text("Voix de l’assistante")
             } footer: {

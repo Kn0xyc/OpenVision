@@ -44,6 +44,7 @@ final class VoiceAgentViewModel: ObservableObject {
     @Published var rapportEdith = ""
     @Published var afficherRapport = false
     private var rapportActif: UUID?
+    @Published var relayTool: EdithEndpoint?
     @Published var edithPage: EdithPage = .home
     @Published var reportNotes = ""
     @Published var showDesk = false
@@ -2915,6 +2916,7 @@ extension VoiceAgentViewModel {
     }
 
     func openDesk(_ page: EdithPage) {
+        relayTool = nil
         connections = false
         edithPage = page
         showDesk = true
@@ -2929,6 +2931,12 @@ extension VoiceAgentViewModel {
     private func edithCommand(_ command: String) async -> Bool {
         let desk = EdithDesk.shared
         let phrase = EdithDesk.normalize(command)
+        if let route = EdithEndpoint.spoken(phrase) {
+            openDesk(.relay)
+            relayTool = route
+            speakResponse(route.title + ". Vérifie sur ton iPhone.")
+            return true
+        }
         if let page = EdithPage.allCases.first(where: { $0.commands.contains(phrase) }) {
             openDesk(page)
             speakResponse(page.rawValue)

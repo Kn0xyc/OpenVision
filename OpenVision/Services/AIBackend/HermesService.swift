@@ -194,6 +194,7 @@ final class HermesService: ObservableObject {
         guard !text.isEmpty, !text.contains("://") else { return text }
         let hostAndPort = text.split(separator: "/", maxSplits: 1).first.map(String.init) ?? text
         let host = hostAndPort.split(separator: ":").first.map(String.init) ?? hostAndPort
+        if host.lowercased().hasSuffix(".ts.net") && hostAndPort.hasSuffix(":8443") { return "https://" + text }
         let tailnetPort = host.lowercased().hasSuffix(".ts.net") && hostAndPort.contains(":")
         let singleLabel = !host.contains(".") && !host.contains(":")
         return (isLocalHost(host) || singleLabel || tailnetPort ? "http://" : "https://") + text

@@ -157,6 +157,10 @@ struct VoiceAgentView: View {
             }
         }
         .onChange(of: glassesManager.powerAlert) { _, alert in viewModel.announceHardware(alert) }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            await EdithRelay.shared.refresh(force: true)
+        }
         .onChange(of: phase) { _, value in viewModel.sceneChanged(value) }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
             .receive(on: RunLoop.main)) { notification in
