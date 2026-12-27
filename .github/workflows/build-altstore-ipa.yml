@@ -10,9 +10,10 @@ on:
       runner:
         description: "GitHub-hosted macOS runner"
         required: true
-        default: macos-26
+        default: macos-26-intel
         type: choice
         options:
+          - macos-26-intel
           - xcode-27
           - macos-26
   push:
@@ -47,13 +48,14 @@ concurrency:
 jobs:
   build-ipa:
     name: Unsigned arm64 IPA
-    runs-on: ${{ github.event.inputs.runner || ((github.ref == 'refs/heads/codex/edith-v3' || github.ref == 'refs/heads/codex/openvision-edith-fr') && 'macos-26') || 'xcode-27' }}
+    # Host architecture only. The IPA targets generic iOS and is checked for arm64 below.
+    runs-on: ${{ github.event.inputs.runner || (github.ref == 'refs/heads/codex/edith-v3' && 'macos-26-intel') || (github.ref == 'refs/heads/codex/openvision-edith-fr' && 'macos-26') || 'xcode-27' }}
     timeout-minutes: 120
     permissions:
       contents: read
       actions: read
     env:
-      DEVELOPER_DIR: ${{ (github.event.inputs.runner || ((github.ref == 'refs/heads/codex/edith-v3' || github.ref == 'refs/heads/codex/openvision-edith-fr') && 'macos-26') || 'xcode-27') == 'macos-26' && '/Applications/Xcode_26.6.app/Contents/Developer' || '/Applications/Xcode_27.1.app/Contents/Developer' }}
+      DEVELOPER_DIR: ${{ startsWith(github.event.inputs.runner || (github.ref == 'refs/heads/codex/edith-v3' && 'macos-26-intel') || (github.ref == 'refs/heads/codex/openvision-edith-fr' && 'macos-26') || 'xcode-27', 'macos-26') && '/Applications/Xcode_26.6.app/Contents/Developer' || '/Applications/Xcode_27.1.app/Contents/Developer' }}
 
     steps:
       - name: Checkout
@@ -98,9 +100,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .spm
-          key: spm-altstore-${{ runner.os }}-${{ hashFiles('project.yml', 'OpenVision.xcodeproj/project.pbxproj') }}
+          key: spm-altstore-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('project.yml', 'OpenVision.xcodeproj/project.pbxproj') }}
           restore-keys: |
-            spm-altstore-${{ runner.os }}-
+            spm-altstore-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Ensure Metal Toolchain
         run: |
@@ -155,7 +157,7 @@ jobs:
             echo "## OpenVision AltStore IPA"
             echo ""
             echo "- App version: **3.1.0**"
-            echo "- Runner: \`${{ github.event.inputs.runner || ((github.ref == 'refs/heads/codex/edith-v3' || github.ref == 'refs/heads/codex/openvision-edith-fr') && 'macos-26') || 'xcode-27' }}\`"
+            echo "- Runner: \`${{ github.event.inputs.runner || (github.ref == 'refs/heads/codex/edith-v3' && 'macos-26-intel') || (github.ref == 'refs/heads/codex/openvision-edith-fr' && 'macos-26') || 'xcode-27' }}\`"
             echo "- Signing: **unsigned** (AltStore Classic re-signs on the PC/iPhone)"
             echo "- Meta DAT: \`META_APP_ID=0\` (Developer Mode; attestation skipped)"
             echo "- Secrets in Actions: **none** (no Apple ID, no ChatGPT/OpenAI keys)"
