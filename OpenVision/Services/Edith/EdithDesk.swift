@@ -148,7 +148,7 @@ final class EdithDesk: ObservableObject {
         let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.8) { _ in
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: edge > 1600 ? 0.94 : 0.8) { _ in
             image.draw(in: CGRect(origin: .zero, size: size))
         }
     }
@@ -156,6 +156,8 @@ final class EdithDesk: ObservableObject {
     nonisolated static func read(_ data: Data) async throws -> String {
         let text = VNRecognizeTextRequest()
         text.recognitionLevel = .accurate
+        text.minimumTextHeight = 0.006
+        text.usesLanguageCorrection = false
         text.recognitionLanguages = ["fr-FR", "en-US"]
         let codes = VNDetectBarcodesRequest()
         try VNImageRequestHandler(data: data, options: [:]).perform([text, codes])

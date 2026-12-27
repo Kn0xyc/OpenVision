@@ -44,6 +44,7 @@ struct VoiceAgentView: View {
             VStack(spacing: 0) {
                 topBar
                     .padding(.top, 8)
+                EdithShortcuts(model: viewModel)
                 // Document-focus pill: visible whenever a document is "open" so the mode is never
                 // silently steering answers. Tap to release focus.
                 if let doc = documentFocus.activeDocument {
@@ -219,7 +220,7 @@ struct VoiceAgentView: View {
 
             Spacer()
 
-            Button { viewModel.showDesk = true } label: {
+            Button { viewModel.openDesk(.home) } label: {
                 Image(systemName: "square.grid.2x2.fill").foregroundStyle(.green).padding(6)
             }.accessibilityLabel("Espace Édith")
             if !viewModel.rapportEdith.isEmpty {

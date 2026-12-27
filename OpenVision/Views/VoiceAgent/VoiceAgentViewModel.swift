@@ -44,6 +44,8 @@ final class VoiceAgentViewModel: ObservableObject {
     @Published var rapportEdith = ""
     @Published var afficherRapport = false
     private var rapportActif: UUID?
+    @Published var edithPage: EdithPage = .home
+    @Published var reportNotes = ""
     @Published var showDesk = false
     @Published var destination: EdithDestination?
     @Published var connections = false
@@ -955,7 +957,7 @@ final class VoiceAgentViewModel: ObservableObject {
         defer { if rapportActif == id { rapportActif = nil } }
         agentState = .thinking
         let alreadyStreaming = glassesManager.isStreaming
-        let image = await freshLiveFrame()
+        let image = await detailedFrame()
         if !alreadyStreaming && !isLiveVideoMode && glassesManager.isStreaming {
             await glassesManager.stopStreaming()
         }
@@ -997,6 +999,11 @@ final class VoiceAgentViewModel: ObservableObject {
                 lastSituation = ""
                 speakResponse("Je suis la zone centrale.")
             } else { speakResponse("Lance la vidéo, puis centre l’objet et répète ta demande.") }
+            return
+        }
+        if local == "ouvre mes connecteurs" {
+            openDesk(.services)
+            speakResponse("Services ouverts.")
             return
         }
         if let service = EdithDestination.all.first(where: { local == "ouvre " + EdithDesk.normalize($0.name) }) {
@@ -1731,8 +1738,7 @@ final class VoiceAgentViewModel: ObservableObject {
 
     /// Downscale to a 16×16 grayscale thumbnail for the scene-change gate. Cheap enough to run
     /// on every polled frame; the comparison math lives (tested) in FrameChange.
-    private static func grayThumbnail(_ image: UIImage) -> [UInt8] {
-        let side = 16
+    private static func grayThumbnail(_ image: UIImage, side: Int = 16) -> [UInt8] {
         var pixels = [UInt8](repeating: 0, count: side * side)
         guard let cg = image.cgImage else { return pixels }
         let colorSpace = CGColorSpaceCreateDeviceGray()
@@ -2313,26 +2319,12 @@ final class VoiceAgentViewModel: ObservableObject {
     }
 
     private func captureAndSendPhoto(withPrompt prompt: String) async {
-        // Try to get an image from various sources
-        var imageData: Data?
-        var startedStreamingForPhoto = false
-
-        // Start streaming if glasses are registered but not streaming. `startStreaming()` only
-        // returns after `session.start()` completes (isStreaming is already true here), so the
-        // old "poll up to 3s for isStreaming" loop + fixed 500ms sleep were dead weight that just
-        // kept the LED on longer. freshLiveFrame() below already waits for the first real frame,
-        // so drop the artificial delay entirely.
-        if glassesManager.isRegistered && !glassesManager.isStreaming {
-            print("[VoiceAgent] Starting glasses camera stream for photo...")
-            await glassesManager.startStreaming()
-            startedStreamingForPhoto = true
+        let startedStreamingForPhoto = !glassesManager.isStreaming
+        let imageData = await detailedFrame()
+        guard isSessionActive, !Task.isCancelled else {
+            if startedStreamingForPhoto && !isLiveVideoMode { await glassesManager.stopStreaming() }
+            return
         }
-
-        // Capture straight from the live video stream. The glasses' one-shot photo API
-        // (session.capturePhoto) doesn't reliably deliver on this model/SDK — it times out
-        // after 5s — whereas a live frame is available immediately. freshLiveFrame() ensures
-        // the stream is running, waits for a fresh frame, and restarts a stalled stream.
-        imageData = await freshLiveFrame()
 
         NSLog("[OV] captureAndSendPhoto result: %@ (streaming=%@, registered=%@)",
               imageData == nil ? "NO IMAGE" : "\(imageData!.count) bytes",
@@ -2342,7 +2334,7 @@ final class VoiceAgentViewModel: ObservableObject {
         // "Click and go": now that we have the photo, turn the glasses camera off immediately —
         // before the (multi-second) model inference — so the LED doesn't stay on. Repeat photo
         // commands restart the camera reliably via freshLiveFrame(). Skip in live video mode.
-        if imageData != nil && glassesManager.isStreaming && !isLiveVideoMode {
+        if (startedStreamingForPhoto || imageData != nil) && glassesManager.isStreaming && !isLiveVideoMode {
             NSLog("[OV] photo captured — stopping camera (click and go)")
             await glassesManager.stopStreaming()
         }
@@ -2397,6 +2389,48 @@ final class VoiceAgentViewModel: ObservableObject {
 
     /// Force a fresh live video frame, restarting the stream if it has stalled.
     /// More reliable than the one-shot photo capture for repeated requests in a session.
+    private func detailedFrame() async -> Data? {
+        guard glassesManager.isRegistered else { return nil }
+        let hd = UserDefaults.standard.object(forKey: "edith.detail") as? Bool ?? true
+        if hd && !glassesManager.isStreaming && !isLiveVideoMode,
+           let data = await glassesManager.detailPhoto(), let jpeg = EdithDesk.jpeg(data, edge: 2560) {
+            if jpeg.count <= 4 * 1024 * 1024 { return jpeg }
+            return EdithDesk.jpeg(data, edge: 1600)
+        }
+        guard !Task.isCancelled, isSessionActive else { return nil }
+        return await freshLiveFrame()
+    }
+
+    // Compare edge energy near the centre, where the wearer aims the glasses.
+    private static func sharpness(_ image: UIImage) -> Int {
+        let n = 192
+        let pixels = grayThumbnail(image, side: n)
+        var score = 0
+        for y in 24..<168 {
+            for x in 24..<168 {
+                let i = y * n + x
+                let horizontal = Int(pixels[i - 1]) + Int(pixels[i + 1])
+                let vertical = Int(pixels[i - n]) + Int(pixels[i + n])
+                let delta = 4 * Int(pixels[i]) - horizontal - vertical
+                score += delta * delta
+            }
+        }
+        return score
+    }
+
+    private func bestFrame(_ first: UIImage) async -> Data? {
+        var best = first
+        var score = Self.sharpness(first)
+        for _ in 0..<4 {
+            try? await Task.sleep(for: .milliseconds(130))
+            guard !Task.isCancelled, isSessionActive else { return nil }
+            guard let next = glassesManager.lastFrame, next !== best else { continue }
+            let candidate = Self.sharpness(next)
+            if candidate > score { best = next; score = candidate }
+        }
+        return best.jpegData(compressionQuality: 0.94)
+    }
+
     private func freshLiveFrame() async -> Data? {
         guard glassesManager.isRegistered else { return nil }
         if !glassesManager.isStreaming {
@@ -2407,7 +2441,7 @@ final class VoiceAgentViewModel: ObservableObject {
         for _ in 0..<25 { // up to ~2.5s
             if let f = glassesManager.lastFrame {
                 NSLog("[OV] fresh live frame acquired")
-                return f.jpegData(compressionQuality: 0.8)
+                return await bestFrame(f)
             }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
@@ -2420,7 +2454,7 @@ final class VoiceAgentViewModel: ObservableObject {
         for _ in 0..<30 { // up to ~3s
             if let f = glassesManager.lastFrame {
                 NSLog("[OV] fresh live frame acquired after restart")
-                return f.jpegData(compressionQuality: 0.8)
+                return await bestFrame(f)
             }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
@@ -2813,9 +2847,29 @@ extension VoiceAgentViewModel {
         reportFile = try? EdithDesk.pdf(text, images: images)
     }
 
+    func openDesk(_ page: EdithPage) {
+        connections = false
+        edithPage = page
+        showDesk = true
+    }
+
+    func captureForInspection() async {
+        guard isSessionActive, agentState == .listening, !EdithDesk.shared.busy else { return }
+        EdithDesk.shared.inspection = true
+        _ = await edithCommand("Ajoute cette image au rapport")
+    }
+
     private func edithCommand(_ command: String) async -> Bool {
         let desk = EdithDesk.shared
         let phrase = EdithDesk.normalize(command)
+        if let page = EdithPage.allCases.first(where: { $0.commands.contains(phrase) }) {
+            openDesk(page)
+            speakResponse(page.rawValue)
+            return true
+        }
+        if ["lis l ecran", "lis cet ecran", "lis mon ecran", "lis le texte a l ecran", "lis ce qui est ecrit a l ecran"].contains(phrase) {
+            return await edithCommand("Lis ce document")
+        }
         let fixed = ["commence une inspection", "ajoute cette image au rapport", "termine l inspection",
                      "annule l inspection", "lis ce document", "lis le code", "etat des lunettes",
                      "ouvre mon espace", "etat des missions", "fais mon briefing"]
@@ -2840,13 +2894,14 @@ extension VoiceAgentViewModel {
                 say("Inspection ouverte. \(desk.photos.count) vue enregistrée sur six.")
             case "annule l inspection":
                 desk.photos = []
+                reportNotes = ""
                 desk.inspection = false
                 say("Inspection annulée.")
             case "termine l inspection":
                 guard !desk.photos.isEmpty else { say("Ajoute une image au rapport."); return true }
-                showDesk = true
+                openDesk(.inspection)
                 say("Vérifie les vues et confirme sur l’iPhone avant de les envoyer à ChatGPT.")
-            case "ouvre mon espace": showDesk = true; say("Espace Édith ouvert.")
+            case "ouvre mon espace": openDesk(.home); say("Espace Édith ouvert.")
             case "etat des lunettes": say(glassesManager.hardware + ". " + glassesManager.powerAlert)
             case "fais mon briefing", "etat des missions":
                 await desk.refresh()
@@ -2864,7 +2919,7 @@ extension VoiceAgentViewModel {
                 } else { say("Aucun souvenir correspondant.") }
             case "prepare une mission ":
                 desk.draft = value
-                showDesk = true
+                openDesk(.missions)
                 say("Vérifie la mission puis confirme sur l’iPhone.")
             default:
                 if phrase == "ajoute cette image au rapport" && (!desk.inspection || desk.photos.count >= 6) {
@@ -2873,15 +2928,10 @@ extension VoiceAgentViewModel {
                 }
                 agentState = .thinking
                 let stream = glassesManager.isStreaming
-                var image: Data?
-                if !stream && UserDefaults.standard.bool(forKey: "edith.detail") {
-                    image = await glassesManager.detailPhoto()
-                }
-                guard turn == edithTurn, isSessionActive else { return true }
-                if image == nil { image = await freshLiveFrame() }
+                let image = await detailedFrame()
                 if !stream && !isLiveVideoMode { await glassesManager.stopStreaming() }
                 guard turn == edithTurn, isSessionActive else { return true }
-                guard let image, let jpeg = EdithDesk.jpeg(image) else { say("Aucune vue exploitable."); return true }
+                guard let jpeg = image else { say("Aucune vue exploitable."); return true }
                 if phrase == "ajoute cette image au rapport" {
                     guard desk.inspection else { return true }
                     desk.photos.append(jpeg)
@@ -2907,8 +2957,9 @@ extension VoiceAgentViewModel {
         defer { desk.busy = false }
         let views = desk.photos
         do {
-            let text = try await OpenAIService.shared.rapportVisuel("Rédige un rapport d’inspection comparatif. Mentionne les différences observables et cite chaque vue.", images: views)
+            let text = try await OpenAIService.shared.rapportVisuel("Rédige un rapport d’inspection comparatif. Distingue les faits visibles des hypothèses et cite chaque vue. Consigne complémentaire de l’utilisateur : " + reportNotes, images: views)
             setReport(text, images: views)
+            reportNotes = ""
             desk.message = reportFile == nil ? "Texte disponible. Échec de création du PDF." : "Rapport et PDF disponibles."
             desk.photos = []
             desk.inspection = false
