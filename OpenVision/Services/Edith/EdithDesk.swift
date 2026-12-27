@@ -49,6 +49,7 @@ final class EdithDesk: ObservableObject {
     @Published var message = ""
     @Published var draft = ""
     @Published var lastRead = ""
+    @Published var visualMatches: [UUID] = []
     @Published var reference = ""
     @Published var comparison = ""
     @Published var stepDraft = ""
@@ -426,6 +427,23 @@ extension EdithDesk {
         return feature.data.withUnsafeBytes { bytes in
             (0..<feature.elementCount).map { bytes.loadUnaligned(fromByteOffset: $0 * MemoryLayout<Float>.size, as: Float.self) }
         }
+    }
+
+    // Compare on device. Never transmit the query frame or infer object identity.
+    nonisolated static func nearestViews(_ frame: Data, samples: [UUID: Data]) async -> [UUID] {
+        guard let query = await visualIndex(frame) else { return [] }
+        var distances: [(UUID, Float)] = []
+        for (id, data) in samples {
+            guard !Task.isCancelled else { return [] }
+            guard let item = await visualIndex(data), item.count == query.count else { continue }
+            var distance: Float = 0
+            for i in item.indices {
+                let delta = item[i] - query[i]
+                distance += delta * delta
+            }
+            if distance.isFinite { distances.append((id, distance)) }
+        }
+        return distances.sorted { $0.1 < $1.1 }.prefix(3).map { $0.0 }
     }
 
     nonisolated static func categories(_ data: Data) async -> String {

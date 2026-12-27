@@ -10,6 +10,8 @@ struct VoiceSettingsView: View {
     @EnvironmentObject var settingsManager: SettingsManager
 
 
+    @ObservedObject private var piper = CloudTTSService.edith
+    @AppStorage("edith.piperSpeed") private var piperSpeed = 1.0
     @AppStorage("edith.continueAudio") private var continueAudio = true
 
     // MARK: - Computed Properties
@@ -143,6 +145,18 @@ struct VoiceSettingsView: View {
                 }
 
                 switch settingsManager.settings.ttsEngine {
+                case .edithVoice:
+                    Text("Débit · \(Int((piperSpeed * 100).rounded())) %")
+                    Slider(value: $piperSpeed, in: 0.82...1.18, step: 0.01)
+                    Button(piper.isSpeaking ? "Arrêter" : "Écouter la voix du serveur") {
+                        if piper.isSpeaking { piper.stop() }
+                        else {
+                            NeuralSpeech.stopAll()
+                            Task { await piper.speak("Bonjour, c’est Édith. J’ai retrouvé le dossier. On reprend là où tu t’es arrêté ?", voice: "siwis") }
+                        }
+                    }.disabled(!piper.isReady)
+                    if let failure = piper.lastFailure { Text(failure).foregroundStyle(.orange) }
+                    NavigationLink("Connexion au relais") { HermesSettingsView() }
                 case .appleSystem:
                     NavigationLink {
                         VoiceSelectionView()
@@ -205,6 +219,8 @@ struct VoiceSettingsView: View {
                 Text("Voix de l’assistante")
             } footer: {
                 switch settingsManager.settings.ttsEngine {
+                case .edithVoice:
+                    Text("Le texte à prononcer passe par ton relais HTTPS Édith 4. La voix Apple prend le relais en cas de panne. Voix SIWIS · CC BY 4.0.")
                 case .kokoro:
                     Text("Kokoro fonctionne hors ligne après le téléchargement de son modèle (environ 600 Mo). Pour une voix française, privilégie la voix Apple.")
                 case .grok:

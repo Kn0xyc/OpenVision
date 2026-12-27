@@ -32,6 +32,29 @@ final class CloudTTSService: ObservableObject {
 
     static let grok = CloudTTSService(provider: .grok)
     static let openAI = CloudTTSService(provider: .openAI)
+    static let edith = CloudTTSService(provider: CloudVoiceProvider(
+        name: "Édith",
+        isReady: {
+            let config = SettingsManager.shared.settings
+            return HermesService.apiBase(from: config.hermesServerURL)?.scheme == "https"
+                && !config.hermesAPIKey.isEmpty
+        },
+        selectedVoice: { "siwis" },
+        synthesize: { text, _ in
+            let config = SettingsManager.shared.settings
+            guard let base = HermesService.apiBase(from: config.hermesServerURL),
+                  base.scheme == "https", !config.hermesAPIKey.isEmpty else { throw URLError(.badURL) }
+            var req = URLRequest(url: base.appendingPathComponent("edith/speech"),
+                                 cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+            req.httpMethod = "POST"
+            req.setValue("Bearer " + config.hermesAPIKey, forHTTPHeaderField: "Authorization")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            let speed = UserDefaults.standard.object(forKey: "edith.piperSpeed") as? Double ?? 1.0
+            let body: [String: Any] = ["text": text, "speed": min(1.18, max(0.82, speed))]
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            return try await URLSession.shared.data(for: req)
+        }
+    ))
 
     @Published var isSpeaking = false
     /// Why the last sentence couldn't be synthesized (bad key, no credits, offline) — shown in the
@@ -156,7 +179,19 @@ final class CloudTTSService: ObservableObject {
     private func enqueue(_ sentence: String, voice: String) {
         let clean = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, isReady, streaming else { return }
-        pendingSentences.append((clean, voice))
+        if provider.name == "Édith" {
+            var rest = clean[...]
+            while rest.unicodeScalars.count > 360 {
+                let end = rest.index(rest.startIndex, offsetBy: min(320, rest.count))
+                let split = rest[..<end].lastIndex(where: { $0.isWhitespace })
+                let cut = split.flatMap { $0 > rest.startIndex ? $0 : nil } ?? end
+                pendingSentences.append((String(rest[..<cut]), voice))
+                rest = rest[cut...].drop(while: { $0.isWhitespace })
+            }
+            if !rest.isEmpty { pendingSentences.append((String(rest), voice)) }
+        } else {
+            pendingSentences.append((clean, voice))
+        }
         startSynthesis()
         drainIfNeeded()
     }

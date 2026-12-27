@@ -24,9 +24,11 @@ jobs:
           go vet ./...
           go test -race ./...
           bash -n upgrade.sh
+          bash -n prepare-voice.sh
+          python3 -m py_compile voice.py
           CGO_ENABLED=0 GOARCH=amd64 go build -trimpath -o edith-relay .
           sha256sum edith-relay > edith-relay.sha256
-          tar czf edith-relay-linux-amd64.tar.gz edith-relay edith-relay.sha256 upgrade.sh
+          tar czf edith-relay-linux-amd64.tar.gz edith-relay edith-relay.sha256 upgrade.sh prepare-voice.sh voice.py edith-voice.service CURSOR.md
       - uses: actions/upload-artifact@v7
         with:
           name: Edith-relais-linux

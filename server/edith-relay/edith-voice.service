@@ -1,0 +1,25 @@
+[Unit]
+Description=Édith - voix française SIWIS (Piper CPU)
+After=network.target
+
+[Service]
+DynamicUser=yes
+ExecStart=/usr/local/lib/edith-voice/env/bin/python -I -B /usr/local/lib/edith-voice/voice.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+CPUQuota=250%
+MemoryMax=768M
+LimitCORE=0
+Environment=OPENBLAS_NUM_THREADS=1
+
+[Install]
+WantedBy=multi-user.target

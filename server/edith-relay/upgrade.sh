@@ -46,12 +46,19 @@ for secret, route, expected in [(False, 'capabilities',401),(True,'capabilities'
     try:
         with client.open(request.Request('http://127.0.0.1:8643/v1/'+route,headers=headers),timeout=4) as response:
             status = response.status
-            if expected == 200 and json.load(response).get('version') != '3.1':
+            if expected == 200 and json.load(response).get('version') != '4.0':
                 raise SystemExit(1)
     except error.HTTPError as ex:
         status = ex.code
     if status != expected:
         raise SystemExit(1)
+speak = request.Request('http://127.0.0.1:8643/v1/edith/speech',
+    data=b'{"text":"Bonjour, test de la voix locale.","speed":1}',
+    headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+with client.open(speak,timeout=12) as res:
+    data = res.read()
+    if data[:4] != b'RIFF' or data[8:12] != b'WAVE' or len(data)<1000:
+        raise SystemExit('Piper indisponible')
 PY
 trap - ERR
-echo "Relais V3 actif. Clés et publication HTTPS conservées."
+echo "Relais V4 actif. Clés et publication HTTPS conservées."

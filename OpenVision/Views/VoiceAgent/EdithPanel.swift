@@ -234,7 +234,7 @@ struct EdithPanel: View {
     }
 
     private var guide: some View {
-        let examples = ["Ouvre le mode terrain", "Prends une référence", "Qu’est-ce qui a changé ?",
+        let examples = ["Retrouve cette vue", "Où ai-je déjà vu ça ?", "Ouvre le mode terrain", "Prends une référence", "Qu’est-ce qui a changé ?",
                         "Étape suivante", "Étape précédente", "Répète l’étape", "Reprends la liste",
                         "Ouvre les réglages de la voix", "Ouvre mon espace", "Ouvre les rapports", "Ouvre les missions", "Ouvre la mémoire",
                         "Ouvre les services", "Ouvre les réglages des lunettes", "Affiche les commandes",
@@ -262,6 +262,8 @@ struct EdithPanel: View {
             NavigationLink("Connexion et test du relais") { HermesSettingsView() }
             TextField("Mon modèle de mission", text: $template, axis: .vertical)
             Menu("Ajouter une consigne au brouillon") {
+                Button("Contre-expertise") { appendDraft("Recherche les incohérences, distingue les indices des preuves et propose un test pour départager les deux hypothèses principales.") }
+                Button("Préparer une visite") { appendDraft("Prépare la visite à partir des informations fournies. Sépare les faits, le matériel à emporter, les questions et les points à vérifier sur place.") }
                 Button("Diagnostic") { appendDraft("Distingue les faits des hypothèses et propose un diagnostic avec les vérifications à faire, sans effectuer de changement.") }
                 Button("Compte rendu") { appendDraft("Rédige un compte rendu en français avec constats, risques, priorités et prochaines étapes.") }
                 Button("Comparatif") { appendDraft("Compare les solutions, coûts, limites et sources vérifiables. Termine par une recommandation argumentée.") }
@@ -372,9 +374,29 @@ struct EdithPanel: View {
         }
     }
 
-    private var memory: some View {
+    @ViewBuilder private var memory: some View {
+        if !desk.visualMatches.isEmpty {
+            Section("Ressemblances locales · à vérifier") {
+                ForEach(desk.visualMatches, id: \.self) { id in
+                    if let entry = desk.entries.first(where: { $0.id == id }) {
+                        VStack(alignment: .leading) {
+                            if let data = entry.jpeg, let image = UIImage(data: data) {
+                                Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 160)
+                            }
+                            Text(verbatim: entry.text)
+                            Text(entry.date.formatted()).font(.caption)
+                            Button("Joindre le contexte à une mission") {
+                                appendDraft("Souvenir à vérifier du \(entry.date.formatted()) : " + entry.text)
+                            }.disabled(desk.busy)
+                        }
+                    }
+                }
+                Button("Masquer les résultats") { desk.visualMatches = [] }
+            }
+        }
         Section("Mémoire locale · \(desk.entries.count)/100") {
             NavigationLink("Mémoire sur le serveur") { EdithServerMemory() }
+            Text("Dis « Retrouve cette vue » pour comparer ce que tu regardes aux photos mémorisées sur l’iPhone.").font(.footnote)
             TextField("Nouveau souvenir", text: $note, axis: .vertical)
             Button("Mémoriser") {
                 do { try desk.remember(note); note = "" }
@@ -388,8 +410,11 @@ struct EdithPanel: View {
                     if let data = entry.jpeg, let image = UIImage(data: data) {
                         Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 200)
                     }
+                    Button("Joindre le texte à une mission") {
+                        appendDraft("Souvenir à vérifier du " + entry.date.formatted() + " : " + entry.text)
+                    }.disabled(desk.busy)
                     Button("Supprimer", role: .destructive) { deletion = entry }
-                }
+                }.buttonStyle(.borderless)
             }
         }
     }

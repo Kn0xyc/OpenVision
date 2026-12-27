@@ -144,12 +144,14 @@ enum HermesAuthMode: String, Codable, CaseIterable, Identifiable {
 /// Which text-to-speech engine to use.
 enum TTSEngineType: String, Codable, CaseIterable, Identifiable {
     case appleSystem = "apple"
+    case edithVoice = "edith-piper"
     case kokoro = "kokoro"
     case grok = "grok"
     case openAI = "openai"
     var id: String { rawValue }
     var displayName: String {
         switch self {
+        case .edithVoice: return "Édith · Piper français (serveur)"
         case .appleSystem: return "Apple (voix du système)"
         case .kokoro: return "Kokoro (sur l’appareil)"
         case .grok: return "Grok (en ligne)"

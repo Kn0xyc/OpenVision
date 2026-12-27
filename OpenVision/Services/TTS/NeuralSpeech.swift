@@ -28,6 +28,7 @@ enum NeuralSpeech {
     static func active(_ settings: AppSettings) -> NeuralSpeechEngine? {
         switch settings.ttsEngine {
         case .appleSystem: return nil
+        case .edithVoice: return CloudTTSService.edith.isReady ? CloudTTSService.edith : nil
         case .kokoro: return KokoroTTSService.shared.isModelReady ? KokoroTTSService.shared : nil
         case .grok: return CloudTTSService.grok.isReady ? CloudTTSService.grok : nil
         case .openAI: return CloudTTSService.openAI.isReady ? CloudTTSService.openAI : nil
@@ -37,13 +38,14 @@ enum NeuralSpeech {
     /// Whether any neural engine is speaking — checked regardless of the current selection, since
     /// the setting can change mid-reply.
     static var isAnySpeaking: Bool {
-        KokoroTTSService.shared.isSpeaking || CloudTTSService.grok.isSpeaking || CloudTTSService.openAI.isSpeaking
+        CloudTTSService.edith.isSpeaking || KokoroTTSService.shared.isSpeaking || CloudTTSService.grok.isSpeaking || CloudTTSService.openAI.isSpeaking
     }
 
     static func stopAll() {
         KokoroTTSService.shared.stop()
         CloudTTSService.grok.stop()
         CloudTTSService.openAI.stop()
+        CloudTTSService.edith.stop()
     }
 }
 

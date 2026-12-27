@@ -63,6 +63,7 @@ struct NeuralVoiceListView: View {
         case .kokoro: return kokoroTTS.isModelReady
         case .grok: return grokTTS.isReady
         case .openAI: return openAITTS.isReady
+        case .edithVoice: return CloudTTSService.edith.isReady
         case .appleSystem: return true
         }
     }
@@ -72,6 +73,7 @@ struct NeuralVoiceListView: View {
         case .kokoro: return "Télécharge le modèle Kokoro pour écouter les voix."
         case .grok: return "Connecte-toi à SuperGrok ou ajoute une clé API xAI."
         case .openAI: return "Ajoute une clé API OpenAI avec du crédit pour écouter les voix."
+        case .edithVoice: return "Configure le relais Hermes HTTPS."
         case .appleSystem: return ""
         }
     }
@@ -81,12 +83,13 @@ struct NeuralVoiceListView: View {
         switch engine {
         case .grok: return grokTTS.lastFailure
         case .openAI: return openAITTS.lastFailure
+        case .edithVoice: return CloudTTSService.edith.lastFailure
         case .kokoro, .appleSystem: return nil
         }
     }
 
     private var isAnySpeaking: Bool {
-        kokoroTTS.isSpeaking || grokTTS.isSpeaking || openAITTS.isSpeaking
+        CloudTTSService.edith.isSpeaking || kokoroTTS.isSpeaking || grokTTS.isSpeaking || openAITTS.isSpeaking
     }
 
     /// The available voices, plus the saved one if the list doesn't have it (yet).

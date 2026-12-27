@@ -28,6 +28,7 @@ struct VoiceAgentView: View {
     @StateObject private var ttsService = TTSService.shared
     @StateObject private var kokoroTTS = KokoroTTSService.shared
     @StateObject private var grokTTS = CloudTTSService.grok
+    @ObservedObject private var edithTTS = CloudTTSService.edith
     @StateObject private var openAITTS = CloudTTSService.openAI
     @StateObject private var documentFocus = DocumentFocus.shared
     @StateObject private var meetingNotes = MeetingNotesController.shared
@@ -174,6 +175,9 @@ struct VoiceAgentView: View {
             viewModel.neuralSpeakingChanged(speaking)
         }
         .onChange(of: grokTTS.isSpeaking) { _, speaking in
+            viewModel.neuralSpeakingChanged(speaking)
+        }
+        .onChange(of: edithTTS.isSpeaking) { _, speaking in
             viewModel.neuralSpeakingChanged(speaking)
         }
         .onChange(of: openAITTS.isSpeaking) { _, speaking in

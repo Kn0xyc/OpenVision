@@ -2937,7 +2937,7 @@ extension VoiceAgentViewModel {
         if ["lis l ecran", "lis cet ecran", "lis mon ecran", "lis le texte a l ecran", "lis ce qui est ecrit a l ecran"].contains(phrase) {
             return await edithCommand("Lis ce document")
         }
-        let fixed = ["prends une reference", "compare avec la reference", "qu est ce qui a change",
+        let fixed = ["retrouve cette vue", "ou ai je deja vu ca", "prends une reference", "compare avec la reference", "qu est ce qui a change",
                      "etape suivante", "etape precedente", "repete l etape", "reprends la liste",
                      "commence une inspection", "ajoute cette image au rapport", "termine l inspection",
                      "annule l inspection", "lis ce document", "lis le code", "etat des lunettes",
@@ -3004,7 +3004,20 @@ extension VoiceAgentViewModel {
                 if !stream && !isLiveVideoMode { await glassesManager.stopStreaming() }
                 guard turn == edithTurn, isSessionActive else { return true }
                 guard let jpeg = image else { say("Aucune vue exploitable."); return true }
-                if phrase == "ajoute cette image au rapport" {
+                if phrase == "retrouve cette vue" || phrase == "ou ai je deja vu ca" {
+                    let samples = desk.entries.reduce(into: [UUID: Data]()) { photos, entry in
+                        if let data = entry.jpeg { photos[entry.id] = data }
+                    }
+                    guard !samples.isEmpty else { say("Mémorise d’abord une image sur ton iPhone."); return true }
+                    let matches = await EdithDesk.nearestViews(jpeg, samples: samples)
+                    guard turn == edithTurn, isSessionActive else { return true }
+                    desk.visualMatches = matches
+                    guard let best = matches.first, let entry = desk.entries.first(where: { $0.id == best }) else {
+                        say("Je n’ai pas pu comparer ces vues."); return true
+                    }
+                    openDesk(.memory)
+                    say("À vérifier. Le souvenir le plus proche est " + String(entry.text.prefix(140)) + ", du " + entry.date.formatted(date: .numeric, time: .shortened))
+                } else if phrase == "ajoute cette image au rapport" {
                     guard desk.inspection else { return true }
                     desk.photos.append(jpeg)
                     say("Vue \(desk.photos.count) ajoutée.")
