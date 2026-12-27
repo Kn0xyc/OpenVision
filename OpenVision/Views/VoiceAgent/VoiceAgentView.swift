@@ -5,8 +5,12 @@
 // (session lifecycle, command routing, live video, TTS streaming) lives in VoiceAgentViewModel.
 
 import SwiftUI
+import AVFoundation
+import Combine
 
 struct VoiceAgentView: View {
+    @Environment(\.scenePhase) private var phase
+
     // MARK: - Environment
 
     @EnvironmentObject var settingsManager: SettingsManager
@@ -152,6 +156,11 @@ struct VoiceAgentView: View {
             }
         }
         .onChange(of: glassesManager.powerAlert) { _, alert in viewModel.announceHardware(alert) }
+        .onChange(of: phase) { _, value in viewModel.sceneChanged(value) }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: RunLoop.main)) { notification in
+                viewModel.audioInterrupted(notification)
+            }
         .onAppear { viewModel.onAppear() }
         .onDisappear { viewModel.onDisappear() }
         .task {

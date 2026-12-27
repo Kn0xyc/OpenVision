@@ -33,6 +33,8 @@ struct EdithJob: Identifiable, Codable {
 private struct EdithArchive: Codable {
     var entries: [EdithEntry] = []
     var jobs: [EdithJob] = []
+    var steps: [String]?
+    var cursor: Int?
 }
 
 @MainActor
@@ -47,6 +49,70 @@ final class EdithDesk: ObservableObject {
     @Published var message = ""
     @Published var draft = ""
     @Published var lastRead = ""
+    @Published var reference = ""
+    @Published var comparison = ""
+    @Published var stepDraft = ""
+    var steps: [String] { archive.steps ?? [] }
+    var cursor: Int { min(steps.count, max(0, archive.cursor ?? 0)) }
+    var currentStep: String {
+        guard !steps.isEmpty else { return "Prépare ta liste dans Terrain." }
+        guard cursor < steps.count else { return "Liste terminée." }
+        return "Étape \(cursor + 1) sur \(steps.count). \(steps[cursor])"
+    }
+
+    func moveStep(_ offset: Int) -> String {
+        guard !steps.isEmpty else { return currentStep }
+        var next = archive
+        next.cursor = min(steps.count, max(0, cursor + offset))
+        do { try persist(next); return currentStep }
+        catch { return "Progression non enregistrée. Déverrouille l’iPhone." }
+    }
+
+    func saveSteps(clear: Bool = false) {
+        let lines = stepDraft.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard clear || !lines.isEmpty else { message = "Indique une étape par ligne."; return }
+        var next = archive
+        next.steps = clear ? nil : lines
+        next.cursor = 0
+        do {
+            try persist(next)
+            if !clear { stepDraft = "" }
+            message = clear ? "Liste effacée." : "Liste enregistrée sur cet iPhone."
+        } catch { message = "Liste non enregistrée. Vérifie le stockage." }
+    }
+
+    func compareReadings(_ text: String) -> String {
+        guard !reference.isEmpty else { return "Prends une référence d’abord." }
+        guard !text.isEmpty else { return "Deuxième lecture illisible. Recommence." }
+        comparison = Self.differences(reference, text)
+        return comparison
+    }
+
+    nonisolated static func differences(_ before: String, _ after: String) -> String {
+        // Preserve signs, case, punctuation, duplicates and digits. Ignore line order.
+        func lines(_ value: String) -> [String] {
+            value.components(separatedBy: .newlines)
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        func extras(_ a: [String], _ b: [String]) -> [String] {
+            var counts: [String: Int] = [:]
+            for line in b { counts[line, default: 0] += 1 }
+            return a.filter { line in
+                guard counts[line, default: 0] > 0 else { return true }
+                counts[line, default: 0] -= 1
+                return false
+            }
+        }
+        let a = lines(before), b = lines(after)
+        guard !a.isEmpty, !b.isEmpty else { return "Lecture insuffisante pour comparer." }
+        let added = extras(b, a), removed = extras(a, b)
+        if added.isEmpty && removed.isEmpty { return "Les mêmes lignes ont été reconnues." }
+        var parts = ["Écarts de lecture à vérifier sur place."]
+        if !added.isEmpty { parts.append("Nouvelles lignes (\(added.count))\n" + added.joined(separator: "\n")) }
+        if !removed.isEmpty { parts.append("Lignes non retrouvées (\(removed.count))\n" + removed.joined(separator: "\n")) }
+        return parts.joined(separator: "\n\n")
+    }
     var entries: [EdithEntry] { archive.entries }
     var jobs: [EdithJob] { archive.jobs }
     @Published var suggestion = ""

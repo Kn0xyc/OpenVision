@@ -150,13 +150,77 @@ final class VoiceAgentViewModel: ObservableObject {
         // Resume wake-word listening when returning to this screen. onDisappear stops it
         // (e.g. when navigating to Settings), and the one-time .task doesn't re-run on return —
         // so without this, the wake word stayed dead until you tapped the mic button.
-        if voiceCommandService.authorizationStatus == .authorized && !voiceCommandService.isListening {
+        if isSessionActive && !interruptedListening {
+            restoreListening()
+        } else if !interruptedListening && voiceCommandService.authorizationStatus == .authorized && !voiceCommandService.isListening {
             startWakeWordListening()
         }
     }
 
+    private var interruptedListening = false
+    private var backgroundAudio: Bool {
+        UserDefaults.standard.object(forKey: "edith.continueAudio") as? Bool ?? true
+    }
+
     func onDisappear() {
+        if isSessionActive && backgroundAudio { return }
+        if isSessionActive && !isLiveVideoMode && !isRecording { stopSession() }
         voiceCommandService.stopListening()
+    }
+
+    func sceneChanged(_ phase: ScenePhase) {
+        guard !meetingNotes.isActive, !isRecording, !isLiveVideoMode else { return }
+        if phase == .background {
+            if isSessionActive && !backgroundAudio { stopSession() }
+            if !isSessionActive { voiceCommandService.stopListening() }
+        } else if phase == .active && !interruptedListening {
+            restoreListening()
+        }
+    }
+
+    func audioInterrupted(_ notification: Notification) {
+        guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let kind = AVAudioSession.InterruptionType(rawValue: raw),
+              !meetingNotes.isActive, !isRecording, !isLiveVideoMode else { return }
+        switch kind {
+        case .began:
+            guard voiceCommandService.isListening else { return }
+            interruptedListening = true
+            voiceCommandService.stopListening()
+        case .ended:
+            guard interruptedListening else { return }
+            interruptedListening = false
+            let flags = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            if AVAudioSession.InterruptionOptions(rawValue: flags).contains(.shouldResume) {
+                restoreListening()
+            } else if isSessionActive {
+                stopSession()
+                voiceCommandService.stopListening()
+                errorMessage = "Écoute interrompue. Touche la sphère pour reprendre."
+            }
+        @unknown default: break
+        }
+    }
+
+    private func restoreListening() {
+        guard !voiceCommandService.microphoneRunning, !meetingNotes.isActive,
+              !isRecording, !isLiveVideoMode else { return }
+        let foreground = UIApplication.shared.applicationState == .active
+        guard foreground || (backgroundAudio && isSessionActive) else { return }
+        if voiceCommandService.isListening { voiceCommandService.stopListening() }
+        guard isSessionActive else {
+            if foreground { startWakeWordListening() }
+            return
+        }
+        guard agentState != .connecting else { return }
+        applyPreferredAudioRoute()
+        do {
+            try voiceCommandService.startListening()
+            if agentState == .listening { voiceCommandService.enterConversationMode() }
+        } catch {
+            stopSession()
+            errorMessage = "Micro indisponible. Reviens dans Édith pour reprendre."
+        }
     }
 
     // MARK: - Observed state changes (forwarded from the view's onChange hooks)
@@ -241,7 +305,7 @@ final class VoiceAgentViewModel: ObservableObject {
             // — and must NOT tear the session down. (This is what left the wake word dead after a
             // face/camera command: the restart flipped to .idle during .thinking and killed the
             // session, so the post-reply audio rebuild never ran.)
-            if isSessionActive && agentState == .listening {
+            if isSessionActive && agentState == .listening && !interruptedListening {
                 print("[VoiceAgent] Voice service idle, stopping session")
                 cancelPendingAnswer()
                 isSessionActive = false
@@ -305,6 +369,7 @@ final class VoiceAgentViewModel: ObservableObject {
             return
         }
 
+        interruptedListening = false
         isSessionActive = true
         agentState = .connecting
 
@@ -362,6 +427,7 @@ final class VoiceAgentViewModel: ObservableObject {
                     )
                 }
 
+                guard isSessionActive else { return }
                 agentState = .listening
                 userTranscript = ""
                 aiTranscript = ""
@@ -482,8 +548,8 @@ final class VoiceAgentViewModel: ObservableObject {
         isSessionActive = false
         agentState = .idle
 
-        // Handle voice command service based on wake word setting
-        if settingsManager.settings.wakeWordEnabled {
+        // The idle wake word is only needed in the foreground.
+        if settingsManager.settings.wakeWordEnabled && UIApplication.shared.applicationState == .active {
             // Exit conversation mode but keep listening for wake word
             voiceCommandService.exitConversationMode()
         } else {
@@ -906,7 +972,8 @@ final class VoiceAgentViewModel: ObservableObject {
 
     /// Start listening for wake word
     private func startWakeWordListening() {
-        guard settingsManager.settings.wakeWordEnabled else { return }
+        guard !interruptedListening, UIApplication.shared.applicationState != .background,
+              settingsManager.settings.wakeWordEnabled else { return }
         guard voiceCommandService.authorizationStatus == .authorized else { return }
 
         // Configure audio for glasses before starting to listen
@@ -2870,7 +2937,9 @@ extension VoiceAgentViewModel {
         if ["lis l ecran", "lis cet ecran", "lis mon ecran", "lis le texte a l ecran", "lis ce qui est ecrit a l ecran"].contains(phrase) {
             return await edithCommand("Lis ce document")
         }
-        let fixed = ["commence une inspection", "ajoute cette image au rapport", "termine l inspection",
+        let fixed = ["prends une reference", "compare avec la reference", "qu est ce qui a change",
+                     "etape suivante", "etape precedente", "repete l etape", "reprends la liste",
+                     "commence une inspection", "ajoute cette image au rapport", "termine l inspection",
                      "annule l inspection", "lis ce document", "lis le code", "etat des lunettes",
                      "ouvre mon espace", "etat des missions", "fais mon briefing"]
         let prefixes = ["retiens que ", "memorise cette image ", "retrouve en memoire ", "prepare une mission "]
@@ -2889,6 +2958,9 @@ extension VoiceAgentViewModel {
         }
         do {
             switch prefix ?? phrase {
+            case "etape suivante": say(desk.moveStep(1))
+            case "etape precedente": say(desk.moveStep(-1))
+            case "repete l etape", "reprends la liste": say(desk.currentStep)
             case "commence une inspection":
                 desk.inspection = true
                 say("Inspection ouverte. \(desk.photos.count) vue enregistrée sur six.")
@@ -2942,8 +3014,21 @@ extension VoiceAgentViewModel {
                 } else {
                     let result = try await EdithDesk.read(jpeg)
                     guard turn == edithTurn, isSessionActive else { return true }
-                    desk.lastRead = result
-                    say(result.isEmpty ? "Aucun texte ni code lisible." : String(result.prefix(400)))
+                    if phrase == "prends une reference" {
+                        guard !result.isEmpty else { say("Lecture impossible. Réessaie."); return true }
+                        desk.reference = result
+                        desk.comparison = ""
+                        desk.lastRead = ""
+                        say("Référence lue. Dis ensuite, compare avec la référence.")
+                    } else if phrase == "compare avec la reference" || phrase == "qu est ce qui a change" {
+                        desk.lastRead = result
+                        desk.comparison = ""
+                        say(String(desk.compareReadings(result).prefix(420)))
+                    } else {
+                        desk.lastRead = result
+                        desk.comparison = ""
+                        say(result.isEmpty ? "Aucun texte ni code lisible." : String(result.prefix(400)))
+                    }
                 }
             }
         } catch { say("Impossible de terminer cette demande. Vérifie le stockage et la qualité de l’image.") }

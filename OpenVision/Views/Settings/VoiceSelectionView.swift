@@ -11,24 +11,34 @@ struct VoiceSelectionView: View {
 
     // MARK: - State
 
+    @State private var preview = AVSpeechSynthesizer()
+    @AppStorage("edith.speed") private var speed = 0.96
+    @AppStorage("edith.pitch") private var pitch = 1.0
     @State private var voices: [AVSpeechSynthesisVoice] = []
-    @State private var isTestingVoice: Bool = false
-    @State private var testingVoiceId: String? = nil
+
 
     // MARK: - Body
 
     var body: some View {
         List {
+            Section("Style de la voix Apple") {
+                Text("Débit · \(Int((speed * 100).rounded())) %")
+                Slider(value: $speed, in: 0.82...1.18, step: 0.01)
+                Text("Hauteur · \(Int((pitch * 100).rounded())) %")
+                Slider(value: $pitch, in: 0.88...1.12, step: 0.01)
+                Button("Écouter le résultat") { testVoice(identifier: settingsManager.settings.selectedVoiceIdentifier) }
+                Button("Réinitialiser le style") { speed = 0.96; pitch = 1.0 }
+            }
             // System Default Option
             Section {
                 voiceRow(
-                    name: "Voix du système",
-                    quality: nil,
+                    name: "Automatique · " + (TTSService.automaticVoice?.name ?? "Français"),
+                    quality: TTSService.automaticVoice?.quality,
                     identifier: nil,
                     isSelected: settingsManager.settings.selectedVoiceIdentifier == nil
                 )
             } footer: {
-                Text("Utilise la voix française d’iOS.")
+                Text("Édith privilégie une voix française de France premium, puis améliorée, si elle est installée.")
             }
 
             // Premium Voices
@@ -101,6 +111,7 @@ struct VoiceSelectionView: View {
             }
         }
         .navigationTitle("Voix de synthèse")
+        .onDisappear { preview.stopSpeaking(at: .immediate) }
         .onAppear {
             loadVoices()
         }
@@ -110,46 +121,21 @@ struct VoiceSelectionView: View {
 
     @ViewBuilder
     private func voiceRow(name: String, quality: AVSpeechSynthesisVoiceQuality?, identifier: String?, isSelected: Bool) -> some View {
-        Button {
-            selectVoice(identifier: identifier)
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(name)
-                        .foregroundColor(.primary)
-
-                    if let quality = quality {
-                        Text(TTSService.qualityDisplayName(quality))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+        HStack {
+            Button { selectVoice(identifier: identifier) } label: {
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(name)
+                        if let quality { Text(TTSService.qualityDisplayName(quality)).font(.caption).foregroundStyle(.secondary) }
                     }
-                }
-
-                Spacer()
-
-                // Test button
-                Button {
-                    testVoice(identifier: identifier)
-                } label: {
-                    if testingVoiceId == identifier {
-                        ProgressView()
-                            .scaleEffect(0.8)
-                    } else {
-                        Image(systemName: "play.circle")
-                            .foregroundColor(Theme.accent)
-                    }
-                }
-                .buttonStyle(.plain)
-                .disabled(isTestingVoice)
-
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .foregroundColor(Theme.accent)
-                        .fontWeight(.semibold)
-                }
+                    Spacer()
+                    if isSelected { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
+                }.contentShape(Rectangle())
             }
-        }
-        .buttonStyle(.plain)
+            Button { testVoice(identifier: identifier) } label: {
+                Image(systemName: "play.circle").font(.title2).frame(width: 44, height: 44)
+            }.accessibilityLabel("Écouter " + name)
+        }.buttonStyle(.borderless)
     }
 
     // MARK: - Actions
@@ -163,26 +149,11 @@ struct VoiceSelectionView: View {
     }
 
     private func testVoice(identifier: String?) {
-        isTestingVoice = true
-        testingVoiceId = identifier
-
-        let utterance = AVSpeechUtterance(string: "Bonjour, je suis Édith. Voici un aperçu de ma voix.")
-
-        if let identifier = identifier,
-           let voice = AVSpeechSynthesisVoice(identifier: identifier) {
-            utterance.voice = voice
-        } else {
-            utterance.voice = AVSpeechSynthesisVoice(language: "fr-FR")
-        }
-
-        let synthesizer = AVSpeechSynthesizer()
-        synthesizer.speak(utterance)
-
-        // Reset state after estimated speech duration
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            isTestingVoice = false
-            testingVoiceId = nil
-        }
+        preview.stopSpeaking(at: .immediate)
+        let phrase = AVSpeechUtterance(string: "Bonjour, c’est Édith. J’ai comparé les deux écrans. Tu veux que je te lise ce qui a changé ?")
+        phrase.voice = identifier.flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? TTSService.automaticVoice
+        TTSService.tune(phrase)
+        preview.speak(phrase)
     }
 }
 

@@ -371,6 +371,7 @@ final class AppleFallbackSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         stop()
         let utterance = AVSpeechUtterance(string: sentence)
         utterance.voice = TTSService.userVoice
+        TTSService.tune(utterance)
         utterances += 1
         let id = ObjectIdentifier(utterance)
         await withCheckedContinuation { continuation in

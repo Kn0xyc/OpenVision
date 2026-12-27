@@ -6,6 +6,20 @@ import XCTest
 
 final class HermesTests: XCTestCase {
 
+    func testReadingDiffIgnoresOrderButPreservesSignsAndDuplicates() {
+        let same = EdithDesk.differences("A\n B\n", "B\nA")
+        XCTAssertTrue(same.contains("mêmes lignes"))
+        let changed = EdithDesk.differences("-12 V\nOK\nOK", "+12 V\nOK")
+        XCTAssertTrue(changed.contains("Nouvelles lignes (1)\n+12 V"))
+        XCTAssertTrue(changed.contains("Lignes non retrouvées (2)\n-12 V\nOK"))
+        XCTAssertTrue(EdithDesk.differences(" \n", "OK").contains("insuffisante"))
+    }
+
+    func testSpokenScreenCommands() {
+        XCTAssertEqual(EdithDesk.normalize("Qu’est-ce qui a changé ?"), "qu est ce qui a change")
+        XCTAssertEqual(EdithDesk.normalize("Étape précédente"), "etape precedente")
+    }
+
     // MARK: - Server address
 
     func testAPIBaseAcceptsCommonForms() {

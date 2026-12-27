@@ -10,12 +10,14 @@ struct VoiceSettingsView: View {
     @EnvironmentObject var settingsManager: SettingsManager
 
 
+    @AppStorage("edith.continueAudio") private var continueAudio = true
+
     // MARK: - Computed Properties
 
     private var selectedVoiceName: String {
         guard let identifier = settingsManager.settings.selectedVoiceIdentifier,
               let voice = AVSpeechSynthesisVoice(identifier: identifier) else {
-            return "Voix du système"
+            return TTSService.automaticVoice?.name ?? "Automatique"
         }
         return voice.name
     }
@@ -117,6 +119,8 @@ struct VoiceSettingsView: View {
 
             // Conversation Section
             Section {
+                Toggle("Continuer une session audio en arrière-plan", isOn: $continueAudio)
+                Text("Le micro reste actif pendant la session quand tu changes d’app ou verrouilles l’iPhone. Un appel peut interrompre l’écoute.").font(.footnote)
                 Picker("Fin automatique après", selection: $settingsManager.settings.conversationTimeout) {
                     Text("15 secondes").tag(TimeInterval(15))
                     Text("30 secondes").tag(TimeInterval(30))

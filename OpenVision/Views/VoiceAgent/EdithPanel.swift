@@ -3,6 +3,8 @@ import PhotosUI
 
 enum EdithPage: String, CaseIterable {
     case home = "Édith"
+    case field = "Terrain"
+    case voice = "Voix et écoute"
     case inspection = "Inspection"
     case missions = "Hermes"
     case memory = "Mémoire"
@@ -13,6 +15,8 @@ enum EdithPage: String, CaseIterable {
     var icon: String {
         switch self {
         case .home: return "square.grid.2x2.fill"
+        case .field: return "checklist"
+        case .voice: return "waveform.circle"
         case .inspection: return "doc.viewfinder"
         case .missions: return "paperplane.fill"
         case .memory: return "brain"
@@ -25,6 +29,8 @@ enum EdithPage: String, CaseIterable {
     var commands: [String] {
         switch self {
         case .home: return ["ouvre le tableau de bord"]
+        case .field: return ["ouvre le mode terrain", "ouvre la liste"]
+        case .voice: return ["ouvre les reglages de la voix"]
         case .inspection: return ["ouvre les rapports", "ouvre l inspection"]
         case .missions: return ["ouvre les missions", "ouvre hermes"]
         case .memory: return ["ouvre la memoire", "ouvre mes souvenirs"]
@@ -95,6 +101,15 @@ struct EdithPanel: View {
                 if !desk.message.isEmpty { Text(desk.message).foregroundStyle(.secondary) }
                 switch model.edithPage {
                 case .home: dashboard
+                case .field:
+                    EdithField(model: model)
+                case .voice:
+                    Section("Voix et conversation") {
+                        Text("Moteur sélectionné · " + model.settingsManager.settings.ttsEngine.displayName)
+                        NavigationLink("Voix française · écouter et régler") { VoiceSelectionView() }
+                        NavigationLink("Moteur vocal, micro et arrière-plan") { VoiceSettingsView() }
+                        Text("Le débit et la hauteur s’appliquent à la synthèse Apple. Les conversations audio directes utilisent la voix du fournisseur.").font(.footnote)
+                    }
                 case .inspection:
                     inspection
                     reading
@@ -157,6 +172,8 @@ struct EdithPanel: View {
 
     private func subtitle(_ page: EdithPage) -> String {
         switch page {
+        case .field: return "Comparer deux lectures et suivre une procédure"
+        case .voice: return "Écouter les voix, régler le débit et l’arrière-plan"
         case .inspection: return "Photos, lecture de texte, PDF et rapports ChatGPT"
         case .missions: return "Préparer une mission et consulter les résultats"
         case .memory: return "Notes, images et recherche sur le serveur"
@@ -217,7 +234,9 @@ struct EdithPanel: View {
     }
 
     private var guide: some View {
-        let examples = ["Ouvre mon espace", "Ouvre les rapports", "Ouvre les missions", "Ouvre la mémoire",
+        let examples = ["Ouvre le mode terrain", "Prends une référence", "Qu’est-ce qui a changé ?",
+                        "Étape suivante", "Étape précédente", "Répète l’étape", "Reprends la liste",
+                        "Ouvre les réglages de la voix", "Ouvre mon espace", "Ouvre les rapports", "Ouvre les missions", "Ouvre la mémoire",
                         "Ouvre les services", "Ouvre les réglages des lunettes", "Affiche les commandes",
                         "État des lunettes", "Lis l’écran", "Lis ce document", "Lis le code", "Suis cet objet", "Fin du suivi",
                         "Commence une inspection", "Ajoute cette image au rapport", "Termine l’inspection",
@@ -318,6 +337,7 @@ struct EdithPanel: View {
         desk.busy = true
         defer { desk.busy = false }
         do {
+            desk.comparison = ""
             desk.lastRead = try await EdithDesk.read(photo)
             desk.message = desk.lastRead.isEmpty ? "Aucun texte détecté." : "Lecture disponible sous les vues."
         } catch { desk.message = "Échec de lecture de cette vue." }
@@ -388,6 +408,10 @@ struct EdithPanel: View {
                     Text("\(job.id.prefix(6)) · \(job.label)").font(.headline)
                     if !job.result.isEmpty {
                         Text(verbatim: job.result).textSelection(.enabled)
+                        Button("Préparer une liste de contrôle") {
+                            desk.stepDraft = job.result
+                            model.edithPage = .field
+                        }.disabled(!desk.stepDraft.isEmpty)
                         ShareLink(item: job.result) { Text("Partager le résultat") }
                     }
                     Button(job.pending ? "Interrompre le suivi" : "Retirer de l’iPhone", role: .destructive) {
@@ -400,6 +424,74 @@ struct EdithPanel: View {
 }
 
 
+
+private struct EdithField: View {
+    @ObservedObject var model: VoiceAgentViewModel
+    @ObservedObject private var desk = EdithDesk.shared
+    @State private var replacing = false
+    @State private var clearing = false
+
+    var body: some View {
+        Group {
+            Section("Avant et après · sur l’iPhone") {
+                Text("Vise l’écran. Dis « Prends une référence », puis « Qu’est-ce qui a changé ? ». Seules les lignes reconnues sont comparées, sans tenir compte de leur ordre. Une voix en ligne transmet le texte prononcé à son fournisseur.").font(.footnote)
+                if !desk.reference.isEmpty {
+                    DisclosureGroup("Référence") { Text(verbatim: desk.reference).textSelection(.enabled) }
+                }
+                if !desk.lastRead.isEmpty {
+                    DisclosureGroup("Dernière lecture") { Text(verbatim: desk.lastRead).textSelection(.enabled) }
+                    Button("Utiliser comme référence") {
+                        desk.reference = desk.lastRead
+                        desk.comparison = ""
+                        desk.lastRead = ""
+                    }.disabled(desk.busy)
+                    Button("Comparer avec la référence") {
+                        desk.message = ""
+                        _ = desk.compareReadings(desk.lastRead)
+                    }.disabled(desk.reference.isEmpty || desk.busy)
+                }
+                if !desk.comparison.isEmpty {
+                    Text(verbatim: desk.comparison).textSelection(.enabled)
+                    ShareLink(item: desk.comparison) { Text("Partager les écarts") }
+                    Button("Joindre aux notes d’inspection") {
+                        model.reportNotes += "\n" + desk.comparison
+                        model.edithPage = .inspection
+                    }.disabled(desk.busy)
+                }
+                Button("Effacer les deux lectures", role: .destructive) {
+                    desk.reference = ""
+                    desk.lastRead = ""
+                    desk.comparison = ""
+                }.disabled(desk.busy)
+            }
+            if !desk.steps.isEmpty {
+                Section("Procédure en cours") {
+                    ProgressView(value: Double(desk.cursor), total: Double(desk.steps.count))
+                    Text(verbatim: desk.currentStep).font(.headline)
+                    Button("Étape précédente") { desk.message = desk.moveStep(-1) }.disabled(desk.cursor == 0)
+                    Button("Étape suivante") { desk.message = desk.moveStep(1) }.disabled(desk.cursor == desk.steps.count)
+                    Button("Effacer la liste", role: .destructive) { clearing = true }
+                        .alert("Effacer la procédure et sa progression ?", isPresented: $clearing) {
+                            Button("Effacer", role: .destructive) { desk.saveSteps(clear: true) }
+                            Button("Annuler", role: .cancel) {}
+                        }
+                }
+            }
+            Section("Nouvelle procédure") {
+                Text("Écris une étape par ligne ou importe un résultat depuis Hermes. Relis chaque consigne avant de commencer. Rien n’est exécuté automatiquement.").font(.footnote)
+                TextField("Une étape par ligne", text: $desk.stepDraft, axis: .vertical)
+                Button("Commencer la liste") {
+                    if desk.steps.isEmpty { desk.saveSteps() } else { replacing = true }
+                }.disabled(desk.stepDraft.isEmpty)
+                .alert("Remplacer la liste en cours ?", isPresented: $replacing) {
+                    Button("Remplacer", role: .destructive) { desk.saveSteps() }
+                    Button("Annuler", role: .cancel) {}
+                }
+                Text("Dis « Reprends la liste », « Répète l’étape », « Étape suivante » ou « Étape précédente ». La progression est conservée sur cet iPhone.").font(.footnote)
+            }
+        }
+    }
+}
 
 private struct EdithServerMemory: View {
     @ObservedObject var desk = EdithDesk.shared

@@ -50,8 +50,23 @@ final class TTSService: NSObject, ObservableObject {
             return voice
         }
 
-        // Fall back to default French voice
-        return AVSpeechSynthesisVoice(language: "fr-FR")
+        return automaticVoice
+    }
+
+    static var automaticVoice: AVSpeechSynthesisVoice? {
+        let french = availableVoices().filter { $0.language == "fr-FR" }
+        return french.first(where: { $0.quality == .premium })
+            ?? french.first(where: { $0.quality == .enhanced })
+            ?? AVSpeechSynthesisVoice(language: "fr-FR")
+    }
+
+    static func tune(_ utterance: AVSpeechUtterance) {
+        let defaults = UserDefaults.standard
+        let speed = defaults.object(forKey: "edith.speed") as? Double ?? 0.96
+        let pitch = defaults.object(forKey: "edith.pitch") as? Double ?? 1.0
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * Float(min(1.18, max(0.82, speed)))
+        utterance.pitchMultiplier = Float(min(1.12, max(0.88, pitch)))
+        utterance.postUtteranceDelay = 0.07
     }
 
     /// Get all available voices for a language
@@ -70,10 +85,10 @@ final class TTSService: NSObject, ObservableObject {
     /// Get display name for a voice quality
     static func qualityDisplayName(_ quality: AVSpeechSynthesisVoiceQuality) -> String {
         switch quality {
-        case .default: return "Default"
-        case .enhanced: return "Enhanced"
+        case .default: return "Standard"
+        case .enhanced: return "Améliorée"
         case .premium: return "Premium"
-        @unknown default: return "Unknown"
+        @unknown default: return "Autre"
         }
     }
 
@@ -134,8 +149,7 @@ final class TTSService: NSObject, ObservableObject {
     private func enqueue(_ text: String) {
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = selectedVoice
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
-        utterance.pitchMultiplier = 1.0
+        Self.tune(utterance)
         utterance.volume = 1.0
         pendingUtterances += 1
         synthesizer.speak(utterance)

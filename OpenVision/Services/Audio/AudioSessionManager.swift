@@ -159,7 +159,7 @@ final class AudioSessionManager {
         try audioSession.setCategory(
             .playAndRecord,
             mode: .default,
-            options: [.defaultToSpeaker, .allowBluetoothA2DP]
+            options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers]
         )
         try audioSession.setActive(true)
         // If still routed to the quiet earpiece (carried over from a glasses/voiceChat config),

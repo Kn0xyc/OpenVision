@@ -64,6 +64,8 @@ final class VoiceCommandService: ObservableObject {
         return nil
     }
 
+    var microphoneRunning: Bool { isListening && audioEngine?.isRunning == true }
+
     var isWakeWordEnabled: Bool {
         SettingsManager.shared.settings.wakeWordEnabled
     }
@@ -410,7 +412,7 @@ final class VoiceCommandService: ObservableObject {
         hasSpokenThisTurn = false
         currentTranscription = ""
 
-        // Start conversation timeout (exits if no speech for 4 seconds)
+        // Respect the configured idle timeout, including "Jamais".
         startConversationTimeout()
 
         print("[VoiceCommand] Entered conversation mode")
@@ -517,7 +519,10 @@ final class VoiceCommandService: ObservableObject {
     /// Start conversation timeout (auto-exit after silence)
     private func startConversationTimeout() {
         conversationTimeoutTimer?.invalidate()
-        conversationTimeoutTimer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: false) { [weak self] _ in
+        conversationTimeoutTimer = nil
+        let interval = SettingsManager.shared.settings.conversationTimeout
+        guard interval > 0 else { return }
+        conversationTimeoutTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 self?.handleConversationTimeout()
             }
