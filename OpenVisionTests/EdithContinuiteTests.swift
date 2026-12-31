@@ -445,6 +445,17 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertTrue(catalog.forgetSoundNote().contains("oubli") || catalog.forgetSoundNote().contains("Aucune"))
     }
 
+    func testRegistryExamplesResolveOrStayExplicit() {
+        for action in EdithRegistry.actions {
+            XCTAssertFalse(action.examples.isEmpty, action.id)
+            XCTAssertFalse(action.usage.isEmpty, action.id)
+            if let alias = action.aliases.first {
+                XCTAssertEqual(EdithRegistry.action(for: alias)?.id, action.id)
+            }
+        }
+        XCTAssertTrue(EdithHardware.spokenLifecycle().contains("micro") || EdithHardware.spokenLifecycle().contains("enregistr"))
+    }
+
     func testHardwareMatrixDoesNotInventSensors() {
         let spoken = EdithHardware.spokenMatrix()
         XCTAssertTrue(spoken.contains("inconnu") || spoken.contains("restreint") || spoken.contains("disponible"))

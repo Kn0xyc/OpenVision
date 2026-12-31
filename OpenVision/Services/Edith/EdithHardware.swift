@@ -37,4 +37,18 @@ enum EdithHardware {
             "Aucune valeur par défaut n’est substituée à un capteur absent."
         ].joined(separator: " ")
     }
+
+    @MainActor
+    static func spokenLifecycle() -> String {
+        let glasses = GlassesManager.shared
+        var parts = [
+            glasses.isRegistered ? "Lunettes enregistrées." : "Premier démarrage ou lunettes non enregistrées.",
+            glasses.isStreaming ? "Flux caméra actif." : "Flux caméra inactif.",
+            glasses.pausedByWear ? "Vidéo en pause au retrait." : "Pas de pause au retrait en cours.",
+            glasses.hardware
+        ]
+        if !glasses.powerAlert.isEmpty { parts.append(glasses.powerAlert) }
+        parts.append("Une seule session micro. Pas de capture téléphone cachée. Hey Meta n’est pas un réveil tiers.")
+        return parts.joined(separator: " ")
+    }
 }

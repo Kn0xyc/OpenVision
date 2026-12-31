@@ -238,8 +238,11 @@ final class GlassesManager: ObservableObject {
         if let control = try? session.addInputs(configuration: .init(sources: [.captouch, .actionButton], consumeBack: false)) {
             inputs = control
             inputTask = Task { [weak self] in
+                var last = Date.distantPast
                 for await event in control.events {
                     guard !Task.isCancelled else { break }
+                    guard Date().timeIntervalSince(last) > 0.45 else { continue }
+                    last = Date()
                     switch event {
                     case .select, .button: self?.gesture?("silence")
                     case .back: self?.gesture?("retour")

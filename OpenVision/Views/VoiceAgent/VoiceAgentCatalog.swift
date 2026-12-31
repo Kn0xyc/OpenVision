@@ -436,6 +436,18 @@ extension VoiceAgentViewModel {
             speakResponse(EdithHardware.spokenMatrix())
             return true
         }
+        if key.contains("cycle de vie") || key.contains("etat du cycle") {
+            speakResponse(EdithHardware.spokenLifecycle())
+            return true
+        }
+        if key.contains("oublie aussi la copie serveur") {
+            if EdithPrivacy.offline {
+                speakResponse(EdithPrivacy.refuseRemote("L’effacement serveur"))
+                return true
+            }
+            speakResponse("Indique le souvenir serveur à effacer. Tant que le relais n’a pas confirmé 204, la copie serveur n’est pas considérée comme effacée.")
+            return true
+        }
         if key.contains("lis mes statistiques") {
             speakResponse("Les statistiques sportives tierces ne sont pas lues. L’allure locale reste disponible si tu la demandes.")
             return true
