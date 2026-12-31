@@ -29,6 +29,13 @@ struct MeetingsView: View {
                 if !isSearching {
                     Section { recorderCard }
                     if !openActionItems.isEmpty { actionItemsSection }
+                    Section("Édith") {
+                        Text(EdithLife.shared.albumActive ? (EdithLife.shared.albumPaused ? "Album en pause" : "Album en cours") : "Aucun album en cours")
+                        Text(EdithLife.shared.pendingAlbum.isEmpty ? "Aucun album en attente d’accord" : "Album proposé : \(EdithLife.shared.pendingAlbum.count) photo(s), non publié")
+                        Text(EdithCatalog.shared.kitchenSteps.isEmpty ? "Aucune étape de cuisine" : "Cuisine : étape \(EdithCatalog.shared.kitchenIndex + 1) sur \(EdithCatalog.shared.kitchenSteps.count)")
+                        Text(EdithAutomations.shared.spokenList())
+                            .font(.footnote)
+                    }
                 }
 
                 if finished.isEmpty {

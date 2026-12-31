@@ -1,0 +1,71 @@
+import SwiftUI
+
+struct EdithMemoryHome: View {
+    @ObservedObject private var memory = EdithMemory.shared
+    @State private var query = ""
+    @State private var pane = 0
+
+    private var filtered: [EdithSighting] {
+        let needle = EdithDesk.normalize(query)
+        let items = memory.sightings.sorted { $0.date > $1.date }
+        guard !needle.isEmpty else { return items }
+        return items.filter { sighting in
+            let blob = EdithDesk.normalize((sighting.objects + [sighting.text, sighting.place]).joined(separator: " "))
+            return needle.split(separator: " ").allSatisfy { blob.contains($0) }
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Mémoire", selection: $pane) {
+                Text("Souvenirs").tag(0)
+                Text("Conversations").tag(1)
+            }
+            .pickerStyle(.segmented)
+            .padding()
+            if pane == 0 {
+                NavigationStack {
+                    List {
+                        if filtered.isEmpty {
+                            Text(query.isEmpty ? "Aucun souvenir visuel conservé." : "Aucun souvenir ne correspond.")
+                                .foregroundColor(.secondary)
+                        } else {
+                            ForEach(filtered) { sighting in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(sighting.objects.prefix(3).joined(separator: ", ").ifEmpty(sighting.place))
+                                        .font(.headline)
+                                    Text("\(sighting.date.formatted(date: .numeric, time: .shortened)) · \(sighting.place)")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    if EdithLife.prive {
+                                        Text("Mode privé : le contenu détaillé est masqué.")
+                                            .font(.caption)
+                                    } else if !sighting.text.isEmpty {
+                                        Text(String(sighting.text.prefix(140)))
+                                            .font(.subheadline)
+                                    }
+                                    Text(sighting.jpeg == nil ? "Sans photo conservée" : "Preuve photo locale")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                                .swipeActions {
+                                    Button("Oublier", role: .destructive) {
+                                        _ = EdithMemory.shared.forgetSighting(sighting.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .navigationTitle("Mémoire")
+                    .searchable(text: $query, prompt: "Rechercher un souvenir")
+                }
+            } else {
+                ConversationListView()
+            }
+        }
+    }
+}
+
+private extension String {
+    func ifEmpty(_ fallback: String) -> String { isEmpty ? fallback : self }
+}

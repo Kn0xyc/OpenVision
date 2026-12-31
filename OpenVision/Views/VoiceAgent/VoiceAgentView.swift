@@ -403,17 +403,22 @@ struct VoiceAgentView: View {
                 .onTapGesture { viewModel.toggleSession() }
 
             // Status text
-            Text(viewModel.agentState.displayText)
+            Text(viewModel.micHalted ? "Micro coupé" : viewModel.agentState.displayText)
                 .font(.title3)
                 .fontWeight(.medium)
                 .foregroundColor(Theme.textPrimary)
 
+            if EdithLife.shared.albumActive {
+                Text(EdithLife.shared.albumPaused ? "Album en pause" : "Album en cours, capteur visuel actif, non publié")
+                    .font(.caption)
+                    .foregroundColor(Theme.textSecondary)
+            }
             if !EdithLife.shared.pendingAlbum.isEmpty {
                 Text("Album en aperçu : \(EdithLife.shared.pendingAlbum.count) photo(s), non publié")
                     .font(.caption)
                     .foregroundColor(Theme.textSecondary)
             }
-            if viewModel.agentState == .idle {
+            if viewModel.micHalted || viewModel.agentState == .idle {
                 Text("Touchez l’orbe pour reprendre quand le micro ne peut pas entendre.")
                     .font(.caption)
                     .foregroundColor(Theme.textSecondary)

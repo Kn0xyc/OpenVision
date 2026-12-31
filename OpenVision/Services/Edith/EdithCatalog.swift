@@ -23,6 +23,16 @@ final class EdithCatalog: ObservableObject {
     var suitcaseDays: Int?
     var suitcaseOccasion = ""
 
+    private init() {
+        kitchenSteps = UserDefaults.standard.stringArray(forKey: "edith.kitchen.steps") ?? []
+        kitchenIndex = UserDefaults.standard.integer(forKey: "edith.kitchen.index")
+    }
+
+    func persistKitchen() {
+        UserDefaults.standard.set(kitchenSteps, forKey: "edith.kitchen.steps")
+        UserDefaults.standard.set(kitchenIndex, forKey: "edith.kitchen.index")
+    }
+
     static var conduite: Bool {
         get { UserDefaults.standard.bool(forKey: "edith.conduite") }
         set { UserDefaults.standard.set(newValue, forKey: "edith.conduite") }

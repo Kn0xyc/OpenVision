@@ -116,6 +116,19 @@ final class EdithMemory: ObservableObject {
         return "\(name) enregistré sur cet iPhone. Montre un autre angle pour renforcer la reconnaissance."
     }
 
+    func forgetSighting(_ id: UUID) -> String {
+        var next = archive
+        let before = next.sightings.count
+        next.sightings.removeAll { $0.id == id }
+        guard next.sightings.count < before else { return "Souvenir introuvable." }
+        do {
+            try persist(next)
+            return "Souvenir visuel oublié, avec sa photo locale."
+        } catch {
+            return "Oubli impossible. Déverrouille l’iPhone."
+        }
+    }
+
     func forget(_ name: String) -> String {
         var next = archive
         let key = EdithDesk.normalize(name)

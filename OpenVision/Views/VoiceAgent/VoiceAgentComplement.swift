@@ -436,10 +436,6 @@ extension VoiceAgentViewModel {
             speakResponse(EdithLife.shared.compareYesterday(current: current))
             return true
         }
-        if key.contains("compare") && key.contains("hier") {
-            speakResponse(EdithLife.shared.compareYesterday(current: EdithLife.shared.kept?.text ?? EdithDesk.shared.lastRead))
-            return true
-        }
         if key.contains("compare cette baie") {
             let previous = EdithMemory.shared.sightings.first { Calendar.current.component(.weekday, from: $0.date) == 2 }
             let current = EdithDesk.shared.lastRead
@@ -496,9 +492,9 @@ extension VoiceAgentViewModel {
             EdithLife.shared.sourceJPEG = image
             EdithLife.shared.regions = await EdithLife.split(image)
             EdithLife.shared.selected = 0
-            EdithLife.shared.usedHalfFallback = EdithLife.shared.regions.contains { $0.labels.contains("moitié de vue") }
-            let warn = EdithLife.shared.usedHalfFallback ? " Je n’ai pas isolé deux objets. Les zones gauche et droite sont un découpage, pas une identification. Reprends une photo seulement si tu veux un autre angle." : ""
-            speakResponse("Vue locale. " + EdithLife.shared.spokenRegions() + warn + " Dis « Celui de droite » ou « Le deuxième ».")
+            EdithLife.shared.usedHalfFallback = EdithLife.shared.regions.contains(where: \.fallback)
+            let warn = EdithLife.shared.usedHalfFallback ? " Je n’ai pas isolé deux objets. Les zones gauche et droite sont un découpage, pas une identification. Reprends une photo seulement si tu veux un autre angle." : " Même photo conservée pour la suite."
+            speakResponse("Vue locale. " + EdithLife.shared.localOpinion() + " " + EdithLife.shared.spokenRegions() + warn + " Dis « Celui de droite » ou « Le deuxième ».")
             return true
         }
         if ["celui de droite", "celui de gauche", "le deuxieme", "le premier", "et celui de droite", "et celui de gauche"].contains(key) {
@@ -508,7 +504,8 @@ extension VoiceAgentViewModel {
                 return true
             }
             let detail = region.text.isEmpty ? region.labels : String(region.text.prefix(160))
-            speakResponse("Région \(region.index), \(region.side). \(detail.isEmpty ? "Aucun nom certain." : detail)")
+            let crop = region.fallback ? " C’est un découpage de la même photo, pas un objet isolé." : " Même photo, pas de nouvelle prise."
+            speakResponse("Région \(region.index), \(region.side). \(detail.isEmpty ? "Aucun nom certain." : detail).\(crop)")
             return true
         }
         if key.contains("garde seulement") {
@@ -521,8 +518,8 @@ extension VoiceAgentViewModel {
             return true
         }
         if ["ou l as tu vu", "ou l as tu vue"].contains(key) {
-            let query = EdithLife.shared.kept?.labels ?? EdithLife.shared.kept?.text ?? ""
-            speakResponse(query.isEmpty ? "Aucune région gardée." : EdithMemory.shared.lastAppearance(query))
+            let query = EdithLife.shared.keptQuery()
+            speakResponse(query.isEmpty ? "Aucune région gardée, ou aucune preuve nominative. Je n’invente pas où elle a été vue." : EdithMemory.shared.lastAppearance(query))
             return true
         }
         if ["dis moi ou mene ce qr", "ou mene ce qr"].contains(key) {
@@ -543,6 +540,7 @@ extension VoiceAgentViewModel {
             let dinner = EdithLife.shared.dinnerSuggestion(ingredients: EdithLife.ingredients(from: facts.text, labels: facts.labels))
             EdithCatalog.shared.kitchenSteps = dinner.components(separatedBy: ". ").filter { !$0.isEmpty }
             EdithCatalog.shared.kitchenIndex = 0
+            EdithCatalog.shared.persistKitchen()
             var spoken = dinner
             if EdithLife.initiative >= 40 && EdithCatalog.shared.canSuggest() {
                 spoken += " Je peux lancer un minuteur si tu veux."
@@ -587,19 +585,29 @@ extension VoiceAgentViewModel {
             guard !steps.isEmpty else { speakResponse("Aucune étape de cuisine en cours."); return true }
             let index = min(EdithCatalog.shared.kitchenIndex, steps.count - 1)
             speakResponse("Étape \(index + 1) sur \(steps.count). \(steps[index])")
+            EdithCatalog.shared.persistKitchen()
             return true
         }
         if key.contains("passe au point suivant") && !EdithCatalog.shared.kitchenSteps.isEmpty {
             EdithCatalog.shared.kitchenIndex = min(EdithCatalog.shared.kitchenIndex + 1, EdithCatalog.shared.kitchenSteps.count - 1)
+            EdithCatalog.shared.persistKitchen()
             let steps = EdithCatalog.shared.kitchenSteps
             speakResponse("Étape \(EdithCatalog.shared.kitchenIndex + 1) sur \(steps.count). \(steps[EdithCatalog.shared.kitchenIndex])")
             return true
         }
         if key.contains("garde les meilleurs moments") || (key.contains("minutes") && key.contains("moments")) || key.contains("immortalise") {
-            let minutes = EdithLife.minutes(in: key) ?? 15
+            guard let minutes = EdithLife.minutes(in: key) else {
+                speakResponse("Combien de minutes ? Dis par exemple sept minutes ou quinze minutes.")
+                return true
+            }
             EdithLife.shared.startAlbum(minutes: minutes)
-            startAlbumCapture()
-            speakResponse("Session album de \(minutes) minutes. Les capteurs visuels suivent le flux des lunettes. Dis « Pause », « Reprends », « Termine » ou « Termine et propose un album ».")
+            if let first = await detailedFrame() {
+                EdithLife.shared.noteAlbumFrame(first)
+                startAlbumCapture()
+                speakResponse("Session album de \(minutes) minutes. Capteur visuel des lunettes actif. Informe les personnes présentes. Rien n’est publié. Dis « Pause », « Reprends », « Termine » ou « Termine et propose un album ».")
+            } else {
+                speakResponse("Session de \(minutes) minutes ouverte, mais la capture périodique n’est pas disponible. Dis « Utilise les souvenirs » ou « Utilise les photos autorisées ». Je ne simule pas les instants manquants. Informe les personnes présentes.")
+            }
             return true
         }
         if ["termine", "termine l album", "arrete l album"].contains(key), EdithLife.shared.albumActive || !EdithLife.shared.albumFrames.isEmpty {
@@ -621,12 +629,13 @@ extension VoiceAgentViewModel {
         }
         if key == "pause", EdithLife.shared.albumActive {
             EdithLife.shared.albumPaused = true
-            speakResponse("Album en pause.")
+            let left = EdithLife.shared.albumUntil.map { max(0, Int($0.timeIntervalSinceNow / 60)) } ?? 0
+            speakResponse("Album en pause. Il reste environ \(left) minute(s). Capteur visuel suspendu.")
             return true
         }
         if key == "reprends", EdithLife.shared.albumActive {
             EdithLife.shared.albumPaused = false
-            speakResponse("Album repris.")
+            speakResponse("Album repris. Capteur visuel de nouveau actif. Rien n’est publié.")
             return true
         }
         if key.contains("propose un album") || key.contains("termine et propose") {
@@ -661,11 +670,20 @@ extension VoiceAgentViewModel {
                 speakResponse("Combien de minutes as-tu, aller-retour compris ? Dis par exemple 12, 30, 40 ou 55.")
                 return true
             }
-            speakResponse(await EdithLife.shared.walkIdeas(minutes: minutes))
+            var spoken = await EdithLife.shared.walkIdeas(minutes: minutes)
+            if key.contains("gratuit") {
+                spoken += " Tarif non vérifié. Je n’annonce pas la gratuité sans source."
+            }
+            speakResponse(spoken)
             return true
         }
         if key.contains("retiens ce restaurant") {
-            speakResponse(EdithLife.shared.rememberPlace(""))
+            let named = EdithPhrase.payload(original: original, after: ["retiens ce restaurant ", "Retiens ce restaurant "])
+                .replacingOccurrences(of: "pour samedi", with: "")
+                .replacingOccurrences(of: "pour dimanche", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let day = key.contains("samedi") ? "samedi" : (key.contains("dimanche") ? "dimanche" : "")
+            speakResponse(EdithLife.shared.rememberPlace(named, day: day))
             return true
         }
         if key.contains("raconte moi ce batiment") || key.contains("raconte ce batiment") {
@@ -740,25 +758,40 @@ extension VoiceAgentViewModel {
 
     private func handleDaily(_ key: String, original: String) async -> Bool {
         if key.hasPrefix("lance ") && (key.contains("minute") || key.contains("minuteur")) {
-            guard let minutes = timerMinutes(in: key) else {
+            let parsed = EdithLife.parseTimers(in: key)
+            guard !parsed.isEmpty else {
                 speakResponse("Précise la durée en minutes.")
                 return true
             }
-            let label = timerLabel(in: original)
-            EdithTalk.shared.pendingTimers.append((minutes, label))
-            speakResponse("Proposition : minuteur \(label) de \(minutes) minutes. Dis « Je confirme le minuteur ». Deux minuteurs nommés peuvent coexister.")
+            EdithTalk.shared.pendingTimers.append(contentsOf: parsed)
+            let spoken = parsed.map { "\($0.1) \($0.0) min" }.joined(separator: " et ")
+            speakResponse("Proposition : \(spoken). Dis « Je confirme le minuteur ». Deux minuteurs nommés peuvent coexister. Rien n’est créé avant confirmation.")
             return true
         }
         if key == "je confirme le minuteur" {
-            guard let pending = EdithTalk.shared.pendingTimers.last else {
+            let pending = EdithTalk.shared.pendingTimers
+            guard !pending.isEmpty else {
                 speakResponse("Aucun minuteur en attente.")
                 return true
             }
-            EdithTalk.shared.pendingTimers.removeLast()
-            let result = (try? await TimerTool().execute(args: ["seconds": pending.0 * 60, "label": pending.1])) ?? ""
-            speakResponse(result.lowercased().contains("timer set") || result.lowercased().contains("noted")
-                ? "Minuteur \(pending.1) créé pour \(pending.0) minutes. Notification locale seulement."
-                : "Minuteur non créé. Vérifie les notifications.")
+            EdithTalk.shared.pendingTimers = []
+            var created: [String] = []
+            var failed: [String] = []
+            for item in pending {
+                let result = (try? await TimerTool().execute(args: ["seconds": item.0 * 60, "label": item.1])) ?? ""
+                if result.lowercased().contains("timer set") || result.lowercased().contains("noted") {
+                    created.append("\(item.1) \(item.0) min")
+                } else {
+                    failed.append(item.1)
+                }
+            }
+            if created.isEmpty {
+                speakResponse("Aucun minuteur créé. Vérifie les notifications.")
+            } else if failed.isEmpty {
+                speakResponse("Minuteurs créés : \(created.joined(separator: ", ")). Notifications locales seulement. Ils restent dans les limites d’iOS après verrouillage.")
+            } else {
+                speakResponse("Créés : \(created.joined(separator: ", ")). Non créés : \(failed.joined(separator: ", ")).")
+            }
             return true
         }
         if key.hasPrefix("ajoute ") && key.contains("courses") {

@@ -196,7 +196,7 @@ final class VoiceAgentViewModel: ObservableObject {
     }
 
     private var interruptedListening = false
-    private var micHalted = false
+    @Published private(set) var micHalted = false
     private var stopObserver: NSObjectProtocol?
     private var liveStatusText: String {
         if micHalted { return "Micro coupé" }

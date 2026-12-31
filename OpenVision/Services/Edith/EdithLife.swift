@@ -13,6 +13,7 @@ struct EdithRegion: Identifiable {
     var jpeg: Data
     var text: String
     var labels: String
+    var fallback = false
 }
 
 @MainActor
@@ -111,11 +112,57 @@ final class EdithLife: ObservableObject {
         return regions.indices.contains(selected) ? regions[selected] : nil
     }
 
+    func keptQuery() -> String {
+        guard let kept else { return "" }
+        let raw = kept.fallback ? kept.text : (kept.labels.isEmpty ? kept.text : kept.labels)
+        let tokens = EdithDesk.normalize(raw)
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .map(String.init)
+            .filter { $0.count > 2 && $0 != "moitie" && $0 != "vue" && $0 != "objet" && $0 != "isole" }
+        return tokens.prefix(4).joined(separator: " ")
+    }
+
+    func localOpinion() -> String {
+        guard !regions.isEmpty else { return "Aucune région à commenter." }
+        let named = regions.map { region -> String in
+            let name = region.fallback ? "découpage \(region.side)" : (region.labels.isEmpty ? "zone \(region.index)" : region.labels)
+            let text = region.text.isEmpty ? "sans texte lu" : String(region.text.prefix(40))
+            return "\(name) (\(text))"
+        }
+        if usedHalfFallback {
+            return "Je ne peux pas juger deux objets séparés. " + named.joined(separator: " ; ") + "."
+        }
+        return "Lecture locale, sans certitude d’identification : " + named.joined(separator: " ; ") + "."
+    }
+
+    nonisolated static func boxOverlap(_ a: CGRect, _ b: CGRect) -> CGFloat {
+        let inter = a.intersection(b)
+        guard !inter.isNull, inter.width > 0, inter.height > 0 else { return 0 }
+        let union = a.union(b)
+        let area = union.width * union.height
+        return area > 0 ? (inter.width * inter.height) / area : 0
+    }
+
+    nonisolated static func mergeBoxes(_ boxes: [CGRect]) -> [CGRect] {
+        var kept: [CGRect] = []
+        for box in boxes.sorted(by: { ($0.width * $0.height) > ($1.width * $1.height) }) {
+            if box.width < 0.08 || box.height < 0.08 { continue }
+            if kept.contains(where: { boxOverlap($0, box) > 0.45 }) { continue }
+            kept.append(box)
+        }
+        return kept.sorted { $0.minX < $1.minX }
+    }
+
     nonisolated static func split(_ data: Data) async -> [EdithRegion] {
-        let request = VNGenerateObjectnessBasedSaliencyImageRequest()
-        try? VNImageRequestHandler(data: data, options: [:]).perform([request])
+        let saliency = VNGenerateObjectnessBasedSaliencyImageRequest()
+        let rectangles = VNDetectRectanglesRequest()
+        rectangles.minimumSize = 0.08
+        rectangles.maximumObservations = 6
+        try? VNImageRequestHandler(data: data, options: [:]).perform([saliency, rectangles])
         guard let image = UIImage(data: data), let cg = image.cgImage else { return [] }
-        var boxes = (request.results?.first?.salientObjects ?? []).map(\.boundingBox)
+        var boxes = (saliency.results?.first?.salientObjects ?? []).map(\.boundingBox)
+        boxes += (rectangles.results ?? []).map(\.boundingBox)
+        boxes = mergeBoxes(boxes)
         let usedFallback = boxes.count < 2
         if usedFallback {
             boxes = [
@@ -123,7 +170,6 @@ final class EdithLife: ObservableObject {
                 CGRect(x: 0.52, y: 0, width: 0.48, height: 1)
             ]
         }
-        boxes.sort { $0.minX < $1.minX }
         var regions: [EdithRegion] = []
         for (offset, box) in boxes.prefix(4).enumerated() {
             guard let crop = crop(cg, box: box), let jpeg = UIImage(cgImage: crop).jpegData(compressionQuality: 0.86) else { continue }
@@ -131,7 +177,8 @@ final class EdithLife: ObservableObject {
             let labels = await EdithDesk.categories(jpeg)
             let mid = box.midX
             let side = boxes.count == 2 ? (offset == 0 ? "gauche" : "droite") : (mid < 0.4 ? "gauche" : (mid > 0.6 ? "droite" : "centre"))
-            regions.append(EdithRegion(index: offset + 1, side: side, jpeg: jpeg, text: text, labels: usedFallback ? (labels.isEmpty ? "moitié de vue, pas un objet isolé" : labels) : labels))
+            let spokenLabels = usedFallback ? (labels.isEmpty ? "moitié de vue, pas un objet isolé" : labels + ", moitié de vue") : labels
+            regions.append(EdithRegion(index: offset + 1, side: side, jpeg: jpeg, text: text, labels: spokenLabels, fallback: usedFallback))
         }
         return regions
     }
@@ -169,11 +216,37 @@ final class EdithLife: ObservableObject {
 
     func compareYesterday(current: String) -> String {
         let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date()
-        let previous = EdithMemory.shared.sightings.first { Calendar.current.isDate($0.date, inSameDayAs: yesterday) }
-        guard let previous else { return "Aucune vue d’hier conservée. Je n’invente pas la comparaison." }
-        let now = current.isEmpty ? (kept?.text ?? regions.last?.text ?? "") : current
+        let query = keptQuery()
+        let previous = EdithMemory.shared.sightings.first { sighting in
+            guard Calendar.current.isDate(sighting.date, inSameDayAs: yesterday) else { return false }
+            if query.isEmpty { return true }
+            let blob = EdithDesk.normalize((sighting.objects + [sighting.text, sighting.place]).joined(separator: " "))
+            return query.split(separator: " ").allSatisfy { blob.contains($0) }
+        }
+        guard let previous else {
+            return query.isEmpty
+                ? "Aucune vue d’hier conservée. Je n’invente pas la comparaison."
+                : "Aucune preuve datée d’hier pour cet objet. Je n’invente pas la comparaison."
+        }
+        let selectedText = regions.indices.contains(selected) ? regions[selected].text : ""
+        let now = current.isEmpty ? (kept?.text ?? selectedText) : current
         guard !now.isEmpty else { return "Aucune lecture actuelle à comparer." }
-        return "Comparaison avec la vue du \(previous.date.formatted(date: .numeric, time: .shortened)). " + EdithDesk.differences(previous.text, now)
+        return "Comparaison avec la vue du \(previous.date.formatted(date: .numeric, time: .shortened)), source inventaire visuel. " + EdithDesk.differences(previous.text, now)
+    }
+
+    static func parseTimers(in key: String) -> [(Int, String)] {
+        let chunks = key.components(separatedBy: " et ")
+        var found: [(Int, String)] = []
+        for chunk in (chunks.count > 1 ? chunks : [key]) {
+            guard let value = minutes(in: chunk) else { continue }
+            var label = "cuisine"
+            if let range = chunk.range(of: " pour ") {
+                label = String(chunk[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+            }
+            if found.contains(where: { $0.0 == value && $0.1 == label }) { continue }
+            found.append((value, label.isEmpty ? "cuisine" : label))
+        }
+        return found
     }
 
     func startAlbum(minutes: Int) {
@@ -531,13 +604,14 @@ final class EdithLife: ObservableObject {
         return "Aucun stationnement conservé. Dis « Je me suis garé ici »."
     }
 
-    func rememberPlace(_ name: String) -> String {
+    func rememberPlace(_ name: String, day: String = "") -> String {
         let place = name.isEmpty ? (pendingRestaurant ?? "") : name
-        guard !place.isEmpty else { return "Nomme le lieu à retenir." }
+        guard !place.isEmpty else { return "Nomme le restaurant ou le lieu à retenir. Je n’invente pas l’enseigne." }
         if EdithLife.prive { return "Mode privé. Le lieu n’est pas enregistré." }
+        let when = day.isEmpty ? "" : " pour \(day)"
         do {
-            try EdithDesk.shared.remember("Lieu retenu : \(place)")
-            return "Lieu retenu localement : \(place). Aucune coordonnée n’a été partagée."
+            try EdithDesk.shared.remember("Lieu retenu : \(place)\(when)")
+            return "Lieu retenu localement : \(place)\(when). Aucune coordonnée n’a été partagée."
         } catch {
             return "Lieu non enregistré."
         }

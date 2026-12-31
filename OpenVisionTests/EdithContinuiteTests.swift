@@ -175,4 +175,85 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertEqual(decoded.first?.maxRuns, 3)
         XCTAssertEqual(decoded.first?.history, [])
     }
+
+    func testPARASelectAmbiguityKeepQueryAndMissingYesterday() {
+        let life = EdithLife.shared
+        life.regions = [
+            EdithRegion(index: 1, side: "gauche", jpeg: Data([1]), text: "lampe noire", labels: "lampe"),
+            EdithRegion(index: 2, side: "droite", jpeg: Data([2]), text: "chaussure bleue", labels: "chaussure"),
+            EdithRegion(index: 3, side: "droite", jpeg: Data([3]), text: "televiseur", labels: "televiseur")
+        ]
+        XCTAssertNil(life.select("celui de droite"))
+        XCTAssertEqual(life.select("le premier")?.labels, "lampe")
+        XCTAssertEqual(life.select("le deuxieme")?.text, "chaussure bleue")
+        life.kept = life.regions[1]
+        XCTAssertTrue(life.keptQuery().contains("chaussure"))
+        life.kept = EdithRegion(index: 1, side: "gauche", jpeg: Data([4]), text: "", labels: "moitié de vue, pas un objet isolé", fallback: true)
+        XCTAssertTrue(life.keptQuery().isEmpty)
+        let missing = life.compareYesterday(current: "chaussure bleue")
+        XCTAssertTrue(missing.contains("n’invente") || missing.contains("n'invente") || missing.contains("Aucune"))
+        XCTAssertTrue(life.localOpinion().contains("Lecture locale") || life.localOpinion().contains("deux objets"))
+        life.regions = []
+        life.kept = nil
+    }
+
+    func testPARAMergeBoxesDropsOverlapAndTiny() {
+        let merged = EdithLife.mergeBoxes([
+            CGRect(x: 0.1, y: 0.1, width: 0.3, height: 0.3),
+            CGRect(x: 0.12, y: 0.12, width: 0.28, height: 0.28),
+            CGRect(x: 0.6, y: 0.2, width: 0.02, height: 0.02),
+            CGRect(x: 0.55, y: 0.2, width: 0.3, height: 0.4)
+        ])
+        XCTAssertEqual(merged.count, 2)
+    }
+
+    func testPARBAlbumAsksDurationAndPauseKeepsSession() {
+        XCTAssertNil(EdithLife.minutes(in: "garde les meilleurs moments"))
+        XCTAssertEqual(EdithLife.minutes(in: "garde les meilleurs moments pendant quinze minutes"), 15)
+        let life = EdithLife.shared
+        life.startAlbum(minutes: 7)
+        life.albumPaused = true
+        life.noteAlbumFrame(Data([8, 8, 8]))
+        XCTAssertTrue(life.albumFrames.isEmpty)
+        life.albumPaused = false
+        life.noteAlbumFrame(Data([8, 8, 8]))
+        XCTAssertEqual(life.albumFrames.count, 1)
+        life.stopAlbum(clearFrames: true)
+    }
+
+    func testPARCWalkFortyMinutesAndRememberNeedsName() {
+        XCTAssertEqual(EdithLife.minutes(in: "j ai quarante minutes surprends moi gratuitement"), 40)
+        let life = EdithLife.shared
+        life.pendingRestaurant = nil
+        XCTAssertTrue(life.rememberPlace("", day: "samedi").contains("Nomme"))
+        life.pendingRestaurant = "parc des tilleuls"
+        let saved = life.rememberPlace("", day: "samedi")
+        XCTAssertTrue(saved.contains("samedi") || saved.contains("privé") || saved.contains("prive") || saved.contains("enregistr"))
+        life.pendingRestaurant = nil
+    }
+
+    func testPARDTwoTimersAndFridgeUnknown() {
+        let parsed = EdithLife.parseTimers(in: "lance douze minutes pour les pates et six pour les oeufs")
+        XCTAssertEqual(parsed.count, 2)
+        XCTAssertEqual(parsed.first?.0, 12)
+        XCTAssertEqual(parsed.last?.0, 6)
+        XCTAssertTrue(parsed.first?.1.contains("pate") == true)
+        XCTAssertTrue(parsed.last?.1.contains("oeuf") == true)
+        let dinner = EdithLife.shared.dinnerSuggestion(ingredients: [])
+        XCTAssertTrue(dinner.contains("frigo") || dinner.contains("assez"))
+        EdithLife.shared.noOven = true
+        let again = EdithLife.shared.dinnerSuggestion(ingredients: ["tomate", "pate"])
+        XCTAssertTrue(again.contains("sans four") || again.contains("tomate"))
+        EdithLife.shared.noOven = false
+    }
+
+    func testPAREReportPlansDifferByScene() {
+        let facts = EdithFacts(jpeg: Data([1, 2, 3]), captured: Date(), text: "Total TTC 42 euros", codes: [], quality: EdithQuality.assess(Data([1])), labels: "")
+        let devis = EdithReport.local(objective: "rapport sur ce devis", facts: [facts], includePhotos: false)
+        let ordinary = EdithReport.local(objective: "rapport sur cette lampe", facts: [facts], includePhotos: false)
+        XCTAssertTrue(devis.contains("devis") || devis.contains("facture"))
+        XCTAssertTrue(ordinary.contains("scène ordinaire") || ordinary.contains("scene ordinaire") || ordinary.contains("maintenance"))
+        XCTAssertFalse(devis.contains("quatre vues"))
+        XCTAssertEqual(EdithReport.oral("Phrase une. Phrase deux. Phrase trois.").contains("Phrase trois"), false)
+    }
 }

@@ -60,6 +60,16 @@ enum EdithReport {
             lines.append("Aucune vue récente. Aucun texte inventé.")
             return lines.joined(separator: "\n")
         }
+        let blob = EdithDesk.normalize(objective + " " + facts.map(\.text).joined(separator: " "))
+        if blob.contains("devis") || blob.contains("facture") || blob.contains("ttc") || blob.contains("tva") {
+            lines.append("Plan : devis ou facture. Références, dates, HT, TVA, TTC et acomptes seulement s’ils sont lus.")
+        } else if blob.contains("windows") || blob.contains("erreur") || blob.contains("ecran") {
+            lines.append("Plan : écran. Message et code exacts s’ils sont lisibles, puis vérifications non destructives.")
+        } else if blob.contains("renov") || blob.contains("piece") || blob.contains("mur") || blob.contains("fissure") {
+            lines.append("Plan : maison. Zone, traces visibles, vue complémentaire. Un défaut apparent n’est pas une expertise.")
+        } else {
+            lines.append("Plan : scène ordinaire. Pas de grille de maintenance.")
+        }
         for (index, fact) in facts.enumerated() {
             lines.append("")
             lines.append("Vue \(index + 1)")

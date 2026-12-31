@@ -63,7 +63,7 @@ struct MainTabView: View {
                 .tag(Tab.meetings)
 
             // History Tab
-            ConversationListView()
+            EdithMemoryHome()
                 .tabItem {
                     Label(Tab.history.rawValue, systemImage: Tab.history.icon)
                 }

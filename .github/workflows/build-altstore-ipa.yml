@@ -160,7 +160,7 @@ jobs:
           {
             echo "## OpenVision AltStore IPA"
             echo ""
-            echo "- App version: **3.1.0**"
+            echo "- App version: **4.4.0 (24)**"
             echo "- Runner: \`${{ github.event.inputs.runner || (github.ref == 'refs/heads/codex/edith-v3' && 'macos-26-intel') || (github.ref == 'refs/heads/codex/openvision-edith-fr' && 'macos-26') || 'xcode-27' }}\`"
             echo "- Signing: **unsigned** (AltStore Classic re-signs on the PC/iPhone)"
             echo "- Meta DAT: \`META_APP_ID=0\` (Developer Mode; attestation skipped)"
