@@ -46,6 +46,7 @@ final class HermesService: ObservableObject {
 
     /// Rapport : le relais ignore souvent le system client, donc les faits voyagent dans le dernier message.
     func rapportDepuisFaits(_ faits: String, image: Data?) async throws -> String {
+        if EdithPrivacy.offline { throw HermesError.server(EdithPrivacy.refuseRemote("Hermes")) }
         guard settings.isHermesConfigured else { throw HermesError.notConfigured }
         guard let base = Self.apiBase(from: settings.hermesServerURL) else { throw HermesError.notConfigured }
         let key = settings.hermesAPIKey
@@ -63,12 +64,14 @@ final class HermesService: ObservableObject {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = body
             request.timeoutInterval = Self.requestTimeout
+            if UserDefaults.standard.bool(forKey: "edith.offline") { throw URLError(.notConnectedToInternet) }
             return try await URLSession.shared.data(for: request)
         }
     }
 
     /// Send a prompt (optionally with an image) and deliver the reply via `onAgentMessage`.
     func sendMessage(_ text: String, imageData: Data? = nil) async throws {
+        if EdithPrivacy.offline { throw HermesError.server(EdithPrivacy.refuseRemote("Hermes")) }
         guard settings.isHermesConfigured else { throw HermesError.notConfigured }
         onProcessingChanged?(true)
         defer { onProcessingChanged?(false) }
@@ -110,6 +113,7 @@ final class HermesService: ObservableObject {
             request.timeoutInterval = Self.requestTimeout
             // No transient retry: a dropped connection mid-run may still have run the agent's
             // tools, and repeating the turn could repeat what they did.
+            if UserDefaults.standard.bool(forKey: "edith.offline") { throw URLError(.notConnectedToInternet) }
             return try await URLSession.shared.data(for: request)
         }
         let spoken = ChatGPTSubscription.capForSpeech(reply)
@@ -129,6 +133,7 @@ final class HermesService: ObservableObject {
         var request = URLRequest(url: base.appendingPathComponent("capabilities"))
         authorize(&request, key: apiKey, sessionKey: nil)
         request.timeoutInterval = 15
+        if UserDefaults.standard.bool(forKey: "edith.offline") { throw HermesError.server(EdithPrivacy.refuseRemote("Hermes")) }
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 || status == 403 { throw HermesError.unauthorized }

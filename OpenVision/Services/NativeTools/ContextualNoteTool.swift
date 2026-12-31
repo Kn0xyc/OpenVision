@@ -158,6 +158,7 @@ final class LocationHelper: NSObject, CLLocationManagerDelegate {
         let loc = lastFix ?? manager.location
         manager.requestLocation()   // refresh for next time (non-blocking)
         guard let loc, Date().timeIntervalSince(loc.timestamp) < 600 else { return (nil, nil) }
+        if UserDefaults.standard.bool(forKey: "edith.offline") { return (loc, nil) }
         let name = await Self.reverseGeocode(loc)
         return (loc, name)
     }

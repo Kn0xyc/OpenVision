@@ -118,7 +118,8 @@ final class GrokService: ObservableObject {
     static func send(retryTransient: Bool = true,
                      _ makeRequest: (String) -> URLRequest) async throws -> (Data, URLResponse) {
         func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
-            retryTransient ? try await CloudChat.dataWithRetry(for: request) : try await URLSession.shared.data(for: request)
+            if UserDefaults.standard.bool(forKey: "edith.offline") { throw URLError(.notConnectedToInternet) }
+            return retryTransient ? try await CloudChat.dataWithRetry(for: request) : try await URLSession.shared.data(for: request)
         }
         let settings = SettingsManager.shared.settings
         guard settings.grokAuthMode == .superGrok else {

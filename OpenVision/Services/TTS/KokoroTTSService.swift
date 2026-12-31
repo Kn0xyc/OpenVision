@@ -383,6 +383,7 @@ final class KokoroTTSService: ObservableObject {
 
     private func download(from urlString: String, to dest: URL, onProgress: @escaping (Double) -> Void) async throws {
         guard let url = URL(string: urlString) else { throw KokoroError.badURL }
+        if UserDefaults.standard.bool(forKey: "edith.offline") { throw KokoroError.download(-1) }
         let (tempURL, response) = try await URLSession.shared.download(for: URLRequest(url: url))
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw KokoroError.download((response as? HTTPURLResponse)?.statusCode ?? -1)

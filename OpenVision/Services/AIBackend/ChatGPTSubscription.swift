@@ -179,6 +179,7 @@ enum ChatGPTSubscription {
     /// Send with a fresh token; on 401, force one refresh and retry (the token may have been
     /// revoked or rotated server-side before its stated expiry).
     private static func send(_ makeRequest: (OAuthCredentials) -> URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if UserDefaults.standard.bool(forKey: "edith.offline") { throw URLError(.notConnectedToInternet) }
         var credentials = try await OAuthTokenStore.shared.freshCredentials(for: provider)
         for attempt in 0..<2 {
             let (data, response) = try await URLSession.shared.data(for: makeRequest(credentials))

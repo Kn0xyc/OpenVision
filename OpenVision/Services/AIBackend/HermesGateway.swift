@@ -145,6 +145,9 @@ final class HermesGatewayClient {
     /// Ask Hermes and return its final answer. Connects, and creates or resumes the OpenVision
     /// session, as needed.
     func ask(_ text: String, imageData: Data?) async throws -> String {
+        if UserDefaults.standard.bool(forKey: "edith.offline") {
+            throw HermesGatewayError.connectFailed(EdithPrivacy.refuseRemote("Hermes"))
+        }
         let generation = conversationGeneration
         guard !isResettingConversation else { throw CancellationError() }
         guard let base = HermesDashboard.base(from: settings.hermesDashboardURL),
@@ -315,6 +318,9 @@ final class HermesGatewayClient {
 
     /// Run a spoken slash command and return what to say.
     func runSlash(_ spoken: String) async throws -> String {
+        if UserDefaults.standard.bool(forKey: "edith.offline") {
+            throw HermesGatewayError.connectFailed(EdithPrivacy.refuseRemote("Hermes"))
+        }
         let generation = conversationGeneration
         guard !isResettingConversation else { throw CancellationError() }
         guard let base = HermesDashboard.base(from: settings.hermesDashboardURL),

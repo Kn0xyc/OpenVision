@@ -10,6 +10,8 @@ enum EdithPrivacy {
         "Mode sans réseau. \(what) nécessite une connexion. Dis « Quitte le mode sans réseau » pour l’autoriser."
     }
 
+    static func blocked() -> Bool { offline }
+
     static func status() -> String {
         offline
             ? "Mode sans réseau actif. Dictée, OCR, aide et fonctions locales restent disponibles. Aucun repli distant."

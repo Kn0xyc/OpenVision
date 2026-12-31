@@ -106,6 +106,10 @@ final class EdithRelay: ObservableObject {
     var canSpeak: Bool { available && speech }
 
     func refresh(force: Bool = false) async {
+        if EdithPrivacy.offline {
+            status = EdithPrivacy.refuseRemote("Le relais")
+            return
+        }
         guard !checking else { return }
         guard let address = base else {
             verifiedBase = nil
@@ -143,6 +147,7 @@ final class EdithRelay: ObservableObject {
 
     private func request(_ path: String, method: String = "GET", body: [String: Any]? = nil,
                          query: [URLQueryItem] = []) async throws -> Data {
+        if EdithPrivacy.offline { throw RelayProblem(EdithPrivacy.refuseRemote("Le relais")) }
         guard let root = base, var parts = URLComponents(url: root.appendingPathComponent(path),
               resolvingAgainstBaseURL: false) else { throw RelayProblem("Connexion HTTPS requise.") }
         if !query.isEmpty { parts.queryItems = query }

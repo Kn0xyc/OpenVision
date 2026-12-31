@@ -139,6 +139,7 @@ final class InfluxMetricsSink: MetricsSink, @unchecked Sendable {
     }
 
     func flush() {
+        if UserDefaults.standard.bool(forKey: "edith.offline") { return }
         lock.lock()
         let batch = buffer
         buffer.removeAll(keepingCapacity: true)

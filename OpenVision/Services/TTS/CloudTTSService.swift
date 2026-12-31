@@ -36,11 +36,12 @@ final class CloudTTSService: ObservableObject {
         name: "Édith",
         isReady: {
             let config = SettingsManager.shared.settings
-            return EdithRelay.shared.canSpeak && HermesService.apiBase(from: config.hermesServerURL)?.scheme == "https"
+            return !EdithPrivacy.offline && EdithRelay.shared.canSpeak && HermesService.apiBase(from: config.hermesServerURL)?.scheme == "https"
                 && !config.hermesAPIKey.isEmpty
         },
         selectedVoice: { "siwis" },
         synthesize: { text, _ in
+            if EdithPrivacy.offline { throw URLError(.notConnectedToInternet) }
             let config = SettingsManager.shared.settings
             guard let base = HermesService.apiBase(from: config.hermesServerURL),
                   base.scheme == "https", !config.hermesAPIKey.isEmpty else { throw URLError(.badURL) }

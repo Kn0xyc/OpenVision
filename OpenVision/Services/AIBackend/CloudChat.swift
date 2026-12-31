@@ -151,6 +151,7 @@ enum CloudChat {
     /// tool-calling loop (URLError -1005 "network connection lost", or a transient timeout). These
     /// are almost always recoverable, so retry once on a fresh connection before surfacing an error.
     nonisolated static func dataWithRetry(for request: URLRequest) async throws -> (Data, URLResponse) {
+        if UserDefaults.standard.bool(forKey: "edith.offline") { throw URLError(.notConnectedToInternet) }
         do {
             return try await URLSession.shared.data(for: request)
         } catch let error as URLError where

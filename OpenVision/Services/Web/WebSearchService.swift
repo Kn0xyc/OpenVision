@@ -15,6 +15,7 @@ enum WebSearchService {
 
     /// Returns a text blob of search findings for `query`, or "" if nothing was found.
     static func search(_ query: String) async -> String {
+        if UserDefaults.standard.bool(forKey: "edith.offline") { return "" }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
 
