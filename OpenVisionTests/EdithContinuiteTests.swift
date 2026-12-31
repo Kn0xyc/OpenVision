@@ -583,6 +583,21 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertFalse(acronym.contains("envoyé"))
     }
 
+    func testScanReorderAndFullReadStayOrdered() {
+        let scan = EdithScan.shared
+        _ = scan.cancel()
+        _ = scan.start()
+        scan.pages = ["Alpha page", "Beta page", "Gamma page"]
+        scan.images = [Data([1]), Data([2]), Data([3])]
+        let moved = scan.reorder(from: 2, to: 0)
+        XCTAssertTrue(moved.contains("déplacée") || moved.contains("deplacee"))
+        XCTAssertEqual(scan.pages.first, "Gamma page")
+        XCTAssertTrue(scan.assembled().contains("Page 1"))
+        XCTAssertTrue(scan.assembled().contains("Gamma page"))
+        XCTAssertTrue(scan.reorder(from: 9, to: 0).contains("introuvable"))
+        _ = scan.cancel()
+    }
+
     func testInferenceFailureAndSpellingStayHonest() {
         let failed = Data(#"{"choices":[{"finish_reason":"error","message":{"content":"panne"}}]}"#.utf8)
         XCTAssertNotNil(CloudChat.inferenceFailure(from: failed))

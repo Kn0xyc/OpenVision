@@ -3626,6 +3626,11 @@ extension VoiceAgentViewModel {
             speakResponse(scan.ask(command))
             return true
         }
+        if key == "lis tout le scan" || key == "lis le scan en entier" {
+            guard !scan.pages.isEmpty else { speakResponse("Aucune page scannée à lire."); return true }
+            setReport(scan.assembled(), images: scan.images)
+            return await documentVoice(command, phrase: "lis le rapport")
+        }
         if key == "termine le scan" {
             guard scan.active, !scan.pages.isEmpty else { speakResponse("Ajoute une page d’abord."); return true }
             let text = scan.assembled()
