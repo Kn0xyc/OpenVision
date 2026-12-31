@@ -30,8 +30,24 @@ final class VoiceAgentViewModel: ObservableObject {
 
     // MARK: - Published UI state
 
-    @Published var isSessionActive = false
-    @Published var agentState: AgentState = .idle
+    private let liveSession = EdithSession()
+    @Published var isSessionActive = false {
+        didSet {
+            if !isSessionActive {
+                voiceCommandService.maintainConversation(false)
+                reportImages = []
+                lastFacts = []
+                liveSession.end()
+            } else {
+                liveSession.show(liveStatusText)
+            }
+        }
+    }
+    @Published var agentState: AgentState = .idle {
+        didSet {
+            if isSessionActive && agentState != oldValue { liveSession.show(liveStatusText) }
+        }
+    }
     @Published var userTranscript = ""
     @Published var aiTranscript = ""
     @Published var currentToolName: String?
@@ -43,6 +59,13 @@ final class VoiceAgentViewModel: ObservableObject {
     /// True while a POV demo recording (glasses video + mic audio) is in progress.
     @Published var rapportEdith = ""
     @Published var afficherRapport = false
+    @Published var partagerRapport = false
+    private var reportImages: [Data] = []
+    private var lastFacts: [EdithFacts] = []
+    private var pendingPDF: (String, [Data])?
+    private var reportWithPhotos = true
+    private var scanPages: [String]?
+    private var readingOffset = 0
     private var rapportActif: UUID?
     @Published var shortcutID: String?
     @Published var relayTool: EdithEndpoint?
@@ -152,14 +175,31 @@ final class VoiceAgentViewModel: ObservableObject {
         // Resume wake-word listening when returning to this screen. onDisappear stops it
         // (e.g. when navigating to Settings), and the one-time .task doesn't re-run on return —
         // so without this, the wake word stayed dead until you tapped the mic button.
-        if isSessionActive && !interruptedListening {
+        if isSessionActive && !interruptedListening && !micHalted {
             restoreListening()
-        } else if !interruptedListening && voiceCommandService.authorizationStatus == .authorized && !voiceCommandService.isListening {
+        } else if !interruptedListening && !micHalted && voiceCommandService.authorizationStatus == .authorized && !voiceCommandService.isListening {
             startWakeWordListening()
+        }
+        if stopObserver == nil {
+            stopObserver = NotificationCenter.default.addObserver(forName: .edithStopSession, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.micHalted = true
+                    self?.stopSession()
+                    self?.voiceCommandService.stopListening()
+                }
+            }
         }
     }
 
     private var interruptedListening = false
+    private var micHalted = false
+    private var stopObserver: NSObjectProtocol?
+    private var liveStatusText: String {
+        if micHalted { return "Micro coupé" }
+        if interruptedListening { return "Écoute interrompue" }
+        if isSessionActive && UIApplication.shared.applicationState != .active { return "Session en arrière-plan" }
+        return agentState.displayText
+    }
     private var backgroundAudio: Bool {
         UserDefaults.standard.object(forKey: "edith.continueAudio") as? Bool ?? true
     }
@@ -171,11 +211,18 @@ final class VoiceAgentViewModel: ObservableObject {
     }
 
     func sceneChanged(_ phase: ScenePhase) {
+        if phase == .active {
+            voiceCommandService.maintainConversation(false)
+            liveSession.show(isSessionActive ? liveStatusText : nil)
+            retryPendingPDF()
+        }
         guard !meetingNotes.isActive, !isRecording, !isLiveVideoMode else { return }
         if phase == .background {
+            voiceCommandService.maintainConversation(isSessionActive && backgroundAudio)
+            if isSessionActive && backgroundAudio { liveSession.show("Session en arrière-plan") }
             if isSessionActive && !backgroundAudio { stopSession() }
             if !isSessionActive { voiceCommandService.stopListening() }
-        } else if phase == .active && !interruptedListening {
+        } else if phase == .active && !interruptedListening && !micHalted {
             restoreListening()
         }
     }
@@ -189,6 +236,7 @@ final class VoiceAgentViewModel: ObservableObject {
             guard voiceCommandService.isListening else { return }
             interruptedListening = true
             voiceCommandService.stopListening()
+            if isSessionActive { liveSession.show("Écoute interrompue") }
         case .ended:
             guard interruptedListening else { return }
             interruptedListening = false
@@ -205,7 +253,7 @@ final class VoiceAgentViewModel: ObservableObject {
     }
 
     private func restoreListening() {
-        guard !voiceCommandService.microphoneRunning, !meetingNotes.isActive,
+        guard !micHalted, !voiceCommandService.microphoneRunning, !meetingNotes.isActive,
               !isRecording, !isLiveVideoMode else { return }
         let foreground = UIApplication.shared.applicationState == .active
         guard foreground || (backgroundAudio && isSessionActive) else { return }
@@ -372,6 +420,7 @@ final class VoiceAgentViewModel: ObservableObject {
         }
 
         interruptedListening = false
+        micHalted = false
         isSessionActive = true
         agentState = .connecting
 
@@ -549,9 +598,10 @@ final class VoiceAgentViewModel: ObservableObject {
         // Set session inactive FIRST to prevent callbacks from processing
         isSessionActive = false
         agentState = .idle
+        liveSession.end()
 
         // The idle wake word is only needed in the foreground.
-        if settingsManager.settings.wakeWordEnabled && UIApplication.shared.applicationState == .active {
+        if !micHalted && settingsManager.settings.wakeWordEnabled && UIApplication.shared.applicationState == .active {
             // Exit conversation mode but keep listening for wake word
             voiceCommandService.exitConversationMode()
         } else {
@@ -1000,25 +1050,25 @@ final class VoiceAgentViewModel: ObservableObject {
         let mots = Set(tokens)
         guard mots.isDisjoint(with: ["non", "ne", "pas", "annule", "sans", "jamais"]),
               mots.contains("rapport"), !mots.isDisjoint(with: ["fais", "fait", "redige", "prepare", "genere", "cree"]),
-              tokens.joined().contains("chatgpt") else { return false }
+              !mots.contains("reunion"), !mots.contains("annuler") else { return false }
         let contexte = tokens.joined(separator: " ")
         return ["je regarde", "je vois", "tu vois", "devant moi", "visuel", "cette scene",
-                "cette image", "cette photo", "ce document", "ce que j ai sous les yeux"]
+                "cette image", "cette photo", "ce document", "ce que tu regardes", "cet ecran", "cette installation", "ce que j ai sous les yeux"]
             .contains { contexte.contains($0) }
     }
 
-    private func produireRapport(_ demande: String) async {
-        guard rapportActif == nil else { return }
-        guard UserDefaults.standard.bool(forKey: "edith.rapports") else {
-            speakResponse("Active les rapports visuels avec ChatGPT dans les réglages d’OpenVision.")
+    private func produireRapport(_ demande: String, followUp: Bool = false, extraAngle: Bool = false) async {
+        guard EdithPlugins.shared.enabled("local.report") else {
+            speakResponse("Le plugin rapport est désactivé.")
             return
         }
-        guard OAuthTokenStore.shared.isSignedIn(ChatGPTSubscription.provider) else {
-            speakResponse("Connecte ton compte ChatGPT dans les réglages d’OpenVision.")
-            return
-        }
-        guard glassesManager.isRegistered else {
+        guard rapportActif == nil, !EdithDesk.shared.busy else { speakResponse("Traitement en cours."); return }
+        guard followUp || extraAngle || glassesManager.isRegistered else {
             speakResponse("Connecte les lunettes pour que je puisse prendre une image.")
+            return
+        }
+        if followUp && lastFacts.isEmpty && reportImages.isEmpty {
+            speakResponse("Demande d’abord un rapport photo dans cette session.")
             return
         }
         let id = UUID()
@@ -1026,39 +1076,103 @@ final class VoiceAgentViewModel: ObservableObject {
         defer { if rapportActif == id { rapportActif = nil } }
         agentState = .thinking
         let alreadyStreaming = glassesManager.isStreaming
-        let image = await detailedFrame()
+        var facts = (followUp && !extraAngle) ? lastFacts : []
+        if extraAngle || (!followUp) {
+            speakResponse(extraAngle ? "Je prends un autre angle. Nouvel envoi seulement si un service distant est autorisé." : "Je prends une nouvelle photo des lunettes.")
+            if let frame = await detailedFrame(), !frame.isEmpty {
+                let item = await EdithQuality.facts(frame)
+                if extraAngle { facts.append(item) } else { facts = [item] }
+            }
+        }
         if !alreadyStreaming && !isLiveVideoMode && glassesManager.isStreaming {
             await glassesManager.stopStreaming()
         }
         guard rapportActif == id, isSessionActive else { return }
-        guard let jpeg = image, !jpeg.isEmpty else {
+        guard !facts.isEmpty else {
             speakResponse("Je n’ai pas reçu d’image récente des lunettes. Aucun envoi effectué.")
             return
         }
-        guard UserDefaults.standard.bool(forKey: "edith.rapports") else {
-            speakResponse("Rapports désactivés. Aucun envoi effectué.")
+        lastFacts = facts
+        reportImages = facts.map(\.jpeg)
+        if let first = facts.first, !first.quality.usable, !followUp {
+            let local = EdithReport.local(objective: demande, facts: facts, includePhotos: true)
+            setReport(local, images: facts.map(\.jpeg))
+            speakResponse(first.quality.advice + " Je conserve les faits déjà lisibles. Dis « Ajoute un autre angle » pour une seule reprise.")
             return
         }
+        let local = EdithReport.local(objective: demande, facts: facts, includePhotos: reportWithPhotos)
+        let chatgpt = UserDefaults.standard.bool(forKey: "edith.rapports")
+            && OAuthTokenStore.shared.isSignedIn(ChatGPTSubscription.provider)
+        let relais = UserDefaults.standard.bool(forKey: "edith.rapports.relais")
+            && EdithPlugins.shared.enabled(.vision)
         do {
-            let result = try await OpenAIService.shared.rapportVisuel(demande, images: [jpeg])
-            guard rapportActif == id, isSessionActive else { return }
-            setReport(result, images: [jpeg])
-            afficherRapport = true
-            recordAssistantReply(result)
-            speakResponse("Ton rapport est prêt. Tu peux le lire et le partager depuis OpenVision.")
+            if chatgpt {
+                speakResponse("J’envoie les vues à ChatGPT, avec ton autorisation.")
+                let query = followUp ? "Réponds uniquement à la question sur les mêmes vues, avec preuves visibles et limites. Question de suivi — " + demande : demande
+                let result = try await OpenAIService.shared.rapportVisuel(query, images: facts.map(\.jpeg))
+                guard rapportActif == id, isSessionActive else { return }
+                finishReport((followUp ? rapportEdith + "\n\nComplément — " + demande + "\n" : "") + EdithReport.redact(result), facts: facts, spokenPrefix: followUp ? "Complément ajouté. " : "Rapport ChatGPT prêt. ")
+                return
+            }
+            if relais {
+                if !EdithRelay.shared.available { await EdithRelay.shared.refresh() }
+                guard EdithRelay.shared.available else {
+                    finishReport(local, facts: facts, spokenPrefix: "Relais indisponible. Rapport local. ")
+                    return
+                }
+                speakResponse("J’envoie la vue au relais V4, avec ton autorisation distincte.")
+                var remote = local
+                if let jpeg = facts.first?.jpeg {
+                    let reply = try await EdithRelay.shared.display(.vision, body: ["jpeg": jpeg.base64EncodedString(), "describe": true])
+                    remote += "\n\nDescription du relais, distincte de l’OCR local :\n" + reply
+                }
+                guard rapportActif == id, isSessionActive else { return }
+                finishReport(remote, facts: facts, spokenPrefix: "Rapport relais prêt. ")
+                return
+            }
+            if settingsManager.settings.aiBackend == .hermes, settingsManager.settings.isHermesConfigured {
+                speakResponse("J’envoie les faits OCR à Hermes. Sans photo jointe, Hermes n’a pas vu l’image.")
+                let payload = local + "\n\nDemande : " + demande
+                let image = facts.first?.jpeg
+                let result = try await HermesService.shared.rapportDepuisFaits(payload, image: image)
+                guard rapportActif == id, isSessionActive else { return }
+                let caveat = image == nil ? "Hermes n’a pas vu l’image. " : "Photo transmise à Hermes avec les faits OCR. "
+                finishReport(local + "\n\nComplément Hermes\n" + EdithReport.redact(result), facts: facts, spokenPrefix: caveat)
+                return
+            }
+            finishReport(local, facts: facts, spokenPrefix: "Rapport local prêt. ")
         } catch {
             guard rapportActif == id, isSessionActive else { return }
             errorMessage = error.localizedDescription
-            speakResponse("ChatGPT n’a pas pu générer le rapport. Vérifie la connexion et le modèle choisi.")
+            finishReport(local, facts: facts, spokenPrefix: "Le service distant a échoué. Aucune bascule silencieuse. Rapport local. ")
         }
     }
 
+    private func finishReport(_ text: String, facts: [EdithFacts], spokenPrefix: String) {
+        setReport(text, images: reportWithPhotos ? facts.map(\.jpeg) : [])
+        afficherRapport = true
+        let oral = EdithReport.oral(text)
+        speakResponse(spokenPrefix + (oral.isEmpty ? String(text.prefix(280)) : oral) + " Dis « Lis le rapport » pour le détail.")
+    }
+
     private func sendCommand(_ command: String) async {
+        let prepared = EdithPhrase.prepare(command)
         let lowerCommand = command.lowercased().replacingOccurrences(of: "vidéo", with: "video")
             .replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "’", with: "'")
 
-        let local = EdithDesk.normalize(command)
+        let local = prepared.key
         let plugins = EdithPlugins.shared
+        if ["termine la session", "arrete la session", "coupe le micro"].contains(local) {
+            if local == "coupe le micro" { micHalted = true }
+            stopSession()
+            if local == "coupe le micro" { voiceCommandService.stopListening() }
+            return
+        }
+        if await handleRegistry(command, prepared: prepared) { return }
+        if let message = plugins.voiceSetting(local) {
+            speakResponse(message)
+            return
+        }
         if let action = plugins.match(local) {
             guard plugins.allowed(action) else {
                 openDesk(.plugins)
@@ -1221,6 +1335,8 @@ final class VoiceAgentViewModel: ObservableObject {
         lastProcessedCommand = command
         lastProcessedAt = now
 
+        if await documentVoice(command, phrase: local) { return }
+        if await relayVoice(phrase: local) { return }
         if await edithCommand(command) { return }
         if Self.demandeRapport(command) {
             await produireRapport(command)
@@ -2933,8 +3049,27 @@ extension VoiceAgentViewModel {
 
     private func setReport(_ text: String, images: [Data]) {
         if let file = reportFile { try? FileManager.default.removeItem(at: file) }
-        rapportEdith = text
-        reportFile = try? EdithDesk.pdf(text, images: images)
+        reportImages = images
+        readingOffset = 0
+        rapportEdith = EdithReport.redact(text)
+        let written = EdithReport.writePDF(rapportEdith, images: images)
+        reportFile = written.0
+        if written.0 == nil {
+            pendingPDF = (rapportEdith, images)
+            EdithDesk.shared.message = written.1
+        } else {
+            pendingPDF = nil
+        }
+    }
+
+    private func retryPendingPDF() {
+        guard let pending = pendingPDF else { return }
+        let written = EdithReport.writePDF(pending.0, images: pending.1)
+        if let url = written.0 {
+            reportFile = url
+            pendingPDF = nil
+            EdithDesk.shared.message = "PDF créé après déverrouillage."
+        }
     }
 
     func openDesk(_ page: EdithPage) {
@@ -2951,9 +3086,100 @@ extension VoiceAgentViewModel {
         _ = await edithCommand("Ajoute cette image au rapport")
     }
 
+    private func documentVoice(_ command: String, phrase: String) async -> Bool {
+        let desk = EdithDesk.shared
+        if phrase.hasPrefix("precise le rapport ") || phrase.hasPrefix("question sur la photo ") {
+            guard !reportImages.isEmpty else {
+                speakResponse("Demande d’abord un rapport photo dans cette session.")
+                return true
+            }
+            await produireRapport(command, followUp: true)
+            return true
+        }
+        switch phrase {
+        case "ouvre le rapport", "lis le rapport", "continue le rapport", "repete le resume":
+            guard !rapportEdith.isEmpty else { speakResponse("Aucun rapport disponible."); return true }
+            if phrase == "ouvre le rapport" { afficherRapport = true; speakResponse("Rapport ouvert.") }
+            else if phrase == "repete le resume" { speakResponse(String(rapportEdith.prefix(400))) }
+            else {
+                if phrase == "lis le rapport" { readingOffset = 0 }
+                let rest = rapportEdith.dropFirst(readingOffset)
+                guard !rest.isEmpty else { speakResponse("Fin du rapport."); return true }
+                let excerpt = rest.prefix(705)
+                let end = excerpt.count < rest.count ? excerpt.lastIndex(where: { $0.isWhitespace }) : nil
+                let part = end.map { String(excerpt[...$0]) } ?? String(excerpt)
+                readingOffset += part.count
+                speakResponse(part + (readingOffset < rapportEdith.count ? " Dis « Continue le rapport » pour la suite." : ""))
+            }
+        case "commence un scan", "commence un scan multipage", "ajoute une page", "retire la derniere page", "termine le scan", "annule le scan":
+            guard !desk.busy, rapportActif == nil else { speakResponse("Lecture en cours."); return true }
+            if phrase.hasPrefix("commence") {
+                if scanPages == nil { scanPages = [] }
+                speakResponse("Scan local ouvert. Cadre le document et dis « Ajoute une page ».")
+                return true
+            }
+            guard var pages = scanPages else { speakResponse("Dis « Commence un scan »."); return true }
+            if phrase == "annule le scan" { scanPages = nil; speakResponse("Scan annulé."); return true }
+            if phrase == "retire la derniere page" {
+                _ = pages.popLast()
+                scanPages = pages
+                speakResponse("\(pages.count) pages conservées.")
+                return true
+            }
+            if phrase == "termine le scan" {
+                guard !pages.isEmpty else { speakResponse("Ajoute une page d’abord."); return true }
+                let text = pages.enumerated().map { "Page \($0.offset + 1)\n\($0.element)" }.joined(separator: "\n\n")
+                setReport(text, images: [])
+                scanPages = nil
+                afficherRapport = true
+                speakResponse("Document de \(pages.count) pages. Vérifie la transcription. Dis « Lis le rapport ».")
+                return true
+            }
+            guard pages.count < 20 else { speakResponse("Limite atteinte. Termine le scan."); return true }
+            desk.busy = true
+            defer { desk.busy = false }
+            let turn = UUID()
+            edithTurn = turn
+            agentState = .thinking
+            let streaming = glassesManager.isStreaming
+            let image = await detailedFrame()
+            if !streaming && !isLiveVideoMode { await glassesManager.stopStreaming() }
+            guard turn == edithTurn, isSessionActive else { return true }
+            guard let image, let text = try? await EdithDesk.read(image), !text.isEmpty else {
+                if turn == edithTurn && isSessionActive { speakResponse("Page illisible. Cadre-la à plat et recommence.") }
+                return true
+            }
+            guard turn == edithTurn, isSessionActive, scanPages != nil else { return true }
+            guard pages.last != text else { speakResponse("Page identique à la précédente. Je ne l’ajoute pas."); return true }
+            scanPages?.append(text)
+            speakResponse("Page \(pages.count + 1) ajoutée. Première ligne. " + String(text.prefix(75)))
+        default: return false
+        }
+        return true
+    }
+
+    private func relayVoice(phrase: String) async -> Bool {
+        guard let request = EdithVoiceRequest(phrase) else { return false }
+        let turn = UUID()
+        edithTurn = turn
+        agentState = .thinking
+        do {
+            let reply = try await request.run()
+            if isSessionActive && turn == edithTurn { speakResponse(String(reply.prefix(750))) }
+        } catch {
+            if isSessionActive && turn == edithTurn { speakResponse(error.localizedDescription) }
+        }
+        return true
+    }
+
     private func edithCommand(_ command: String) async -> Bool {
         let desk = EdithDesk.shared
-        let phrase = EdithDesk.normalize(command)
+        let phrase = EdithPhrase.prepare(command).key
+        if ["lis ce document", "lis ce texte", "lis le code", "lis l ecran"].contains(phrase),
+           !EdithPlugins.shared.enabled("local.read") {
+            speakResponse("Le plugin lecture est désactivé.")
+            return true
+        }
         if let route = EdithEndpoint.spoken(phrase) {
             guard EdithPlugins.shared.enabled(route) else {
                 speakResponse("Cet outil est désactivé dans Plugins.")
@@ -3077,6 +3303,21 @@ extension VoiceAgentViewModel {
                         desk.lastRead = result
                         desk.comparison = ""
                         say(String(desk.compareReadings(result).prefix(420)))
+                    } else if phrase == "lis le code" {
+                        let codes = (try? await EdithDesk.readCodes(jpeg)) ?? []
+                        if codes.isEmpty { say("Aucun code lisible. Aucune adresse n’a été ouverte.") }
+                        else {
+                            var spoken = codes.map(EdithField.describeCode).joined(separator: " ")
+                            if let first = codes.first, first.filter(\.isNumber).count >= 8 {
+                                spoken += " " + (await EdithField.identify(first))
+                            }
+                            say(String(spoken.prefix(500)))
+                        }
+                    } else if phrase == "lis ce document" {
+                        let text = (try? await EdithDesk.readText(jpeg)) ?? ""
+                        desk.lastRead = text
+                        desk.comparison = ""
+                        say(text.isEmpty ? "Aucun texte lisible. Je n’invente pas le contenu." : String(text.prefix(400)))
                     } else {
                         desk.lastRead = result
                         desk.comparison = ""
@@ -3088,9 +3329,228 @@ extension VoiceAgentViewModel {
         return true
     }
 
+    private func handleRegistry(_ command: String, prepared: EdithPhrase.Prepared) async -> Bool {
+        let key = prepared.key
+        if prepared.negated && !["annule", "annule le scan", "annule l inspection"].contains(key) {
+            return false
+        }
+        if key.hasPrefix("comment utiliser") {
+            let query = EdithPhrase.payload(original: prepared.original, after: ["comment utiliser ", "Comment utiliser "])
+            speakResponse(EdithRegistry.usage(for: query.isEmpty ? command : query))
+            return true
+        }
+        if ["que peux tu faire", "aide", "affiche les commandes", "quelles commandes"].contains(key) {
+            speakResponse(EdithRegistry.helpText())
+            return true
+        }
+        if ["quels plugins sont actifs", "plugins actifs", "etat des plugins"].contains(key) {
+            speakResponse(EdithRegistry.pluginsSpoken())
+            return true
+        }
+        if ["annule", "annule ca", "laisse tomber"].contains(key) {
+            rapportActif = nil
+            edithTurn = UUID()
+            EdithScan.shared.pendingReplace = false
+            speakResponse("Demande annulée.")
+            return true
+        }
+        if ["repete", "repete ca", "tu peux repeter"].contains(key) {
+            speakResponse(lastSpeech.isEmpty ? "Rien à répéter." : lastSpeech)
+            return true
+        }
+        if ["continue", "continue la lecture"].contains(key) {
+            if !rapportEdith.isEmpty { return await documentVoice(command, phrase: "continue le rapport") }
+            if EdithScan.shared.active { speakResponse(EdithScan.shared.move(1)); return true }
+            speakResponse("Rien à continuer.")
+            return true
+        }
+        if key.hasPrefix("precise le rapport") || key.hasPrefix("question sur la photo") {
+            await produireRapport(command, followUp: true)
+            return true
+        }
+        if ["zoome sur l etiquette", "zoome l etiquette", "lis l etiquette de plus pres"].contains(key) {
+            guard let jpeg = lastFacts.last?.jpeg ?? reportImages.last else {
+                speakResponse("Aucune photo de rapport à relire. Demande d’abord un rapport.")
+                return true
+            }
+            let text = await EdithField.screenText(jpeg)
+            speakResponse(text.isEmpty ? "Étiquette illisible sur la photo déjà prise. Je ne reprends pas de photo sans ta demande." : "Lecture de la photo déjà prise. " + String(text.prefix(320)))
+            return true
+        }
+        if ["ajoute un autre angle", "prends un autre angle"].contains(key) {
+            await produireRapport(command, extraAngle: true)
+            return true
+        }
+        if ["compare avant et apres", "compare avant apres", "compare les deux interventions", "qu est ce qui a change sur l installation"].contains(key) {
+            guard lastFacts.count >= 2 || (!EdithDesk.shared.reference.isEmpty && !EdithDesk.shared.lastRead.isEmpty) else {
+                speakResponse("Il faut deux lectures. Prends une référence, puis une nouvelle vue.")
+                return true
+            }
+            if lastFacts.count >= 2 {
+                speakResponse(String(EdithDesk.differences(lastFacts[lastFacts.count - 2].text, lastFacts.last?.text ?? "").prefix(420)))
+            } else {
+                speakResponse(String(EdithDesk.shared.compareReadings(EdithDesk.shared.lastRead).prefix(420)))
+            }
+            return true
+        }
+        if ["partage le pdf", "partage le rapport"].contains(key) {
+            guard let file = reportFile else {
+                speakResponse(pendingPDF == nil ? "Aucun PDF disponible. Je n’annonce pas un fichier absent." : "Le PDF n’est pas encore créé. Déverrouille l’iPhone.")
+                return true
+            }
+            partagerRapport = true
+            afficherRapport = true
+            speakResponse("PDF prêt. Confirme le partage sur l’iPhone. Aucun envoi automatique.")
+            _ = file
+            return true
+        }
+        if ["oublie les images", "supprime les images du rapport", "efface les photos du rapport"].contains(key) {
+            reportImages = []
+            lastFacts = []
+            if let file = reportFile { try? FileManager.default.removeItem(at: file) }
+            reportFile = nil
+            speakResponse("Images du rapport oubliées.")
+            return true
+        }
+        if ["rapport sans photo", "version expurgee", "rapport expurge"].contains(key) {
+            guard !lastFacts.isEmpty || !rapportEdith.isEmpty else { speakResponse("Aucun rapport à expurger."); return true }
+            reportWithPhotos = false
+            let text = lastFacts.isEmpty ? EdithReport.redact(rapportEdith) : EdithReport.local(objective: "version expurgée", facts: lastFacts, includePhotos: false)
+            setReport(text, images: [])
+            speakResponse("Version expurgée prête, sans photo. Les secrets lisibles sont masqués.")
+            reportWithPhotos = true
+            return true
+        }
+        if await handleScan(key, command: command) { return true }
+        if await handleAssist(key, original: prepared.original) { return true }
+        return false
+    }
+
+    private func handleScan(_ key: String, command: String) async -> Bool {
+        let scan = EdithScan.shared
+        if ["commence un scan", "commence un scan multipage", "reprends le scan"].contains(key) {
+            guard EdithPlugins.shared.enabled("local.scan") else { speakResponse("Le plugin scan est désactivé."); return true }
+            speakResponse(scan.start())
+            return true
+        }
+        if key == "annule le scan" { speakResponse(scan.cancel()); return true }
+        if key == "retire la derniere page" { speakResponse(scan.dropLast()); return true }
+        if ["remplace la page", "remplace la derniere page", "reprends la page"].contains(key) || key.hasPrefix("remplace la page ") {
+            if key.hasPrefix("remplace la page "), let number = Int(key.split(separator: " ").last ?? ""), scan.pages.indices.contains(number - 1) {
+                scan.cursor = number - 1
+                scan.pendingReplace = true
+                speakResponse("Cadre à nouveau la page \(number), puis dis « Ajoute une page ».")
+                return true
+            }
+            scan.pendingReplace = true
+            speakResponse("Cadre à nouveau la page, puis dis « Ajoute une page » pour la remplacer.")
+            return true
+        }
+        if ["page suivante", "lis la page suivante"].contains(key) { speakResponse(scan.move(1)); return true }
+        if ["page precedente", "lis la page precedente"].contains(key) { speakResponse(scan.move(-1)); return true }
+        if key.hasPrefix("question sur la page") || key.hasPrefix("question sur le scan") {
+            speakResponse(scan.ask(command))
+            return true
+        }
+        if key == "termine le scan" {
+            guard scan.active, !scan.pages.isEmpty else { speakResponse("Ajoute une page d’abord."); return true }
+            let text = scan.assembled()
+            setReport(text, images: scan.images)
+            scan.active = false
+            afficherRapport = true
+            speakResponse("Document de \(scan.pages.count) pages. " + (reportFile == nil ? EdithDesk.shared.message : "Vérifie la transcription. Dis « Lis le rapport »."))
+            return true
+        }
+        if key == "ajoute une page" {
+            guard EdithPlugins.shared.enabled("local.scan") else { speakResponse("Le plugin scan est désactivé."); return true }
+            guard scan.active else { speakResponse("Dis « Commence un scan »."); return true }
+            guard scan.pages.count < 20 || scan.pendingReplace else { speakResponse("Limite atteinte. Termine le scan."); return true }
+            speakResponse("Je cadre la page. Reste stable.")
+            guard let image = await detailedFrame() else { speakResponse("Aucune vue. Cadre le document et recommence."); return true }
+            let facts = await EdithQuality.facts(image)
+            if !facts.quality.usable {
+                speakResponse(facts.quality.advice + " Une seule reprise : recadre puis redis « Ajoute une page ».")
+                return true
+            }
+            let text = facts.text
+            guard !text.isEmpty else { speakResponse("Page illisible. Cadre-la à plat."); return true }
+            if scan.pendingReplace, !scan.pages.isEmpty {
+                let index = scan.pages.indices.contains(scan.cursor) ? scan.cursor : scan.pages.count - 1
+                scan.pages[index] = text
+                if scan.images.indices.contains(index) { scan.images[index] = facts.jpeg }
+                scan.pendingReplace = false
+                speakResponse("Page \(index + 1) remplacée.")
+                return true
+            }
+            if scan.pages.contains(text) {
+                speakResponse("Doublon détecté. Page non ajoutée. Dis « Remplace la dernière page » si tu veux écraser.")
+                return true
+            }
+            scan.pages.append(text)
+            scan.images.append(facts.jpeg)
+            scan.cursor = scan.pages.count - 1
+            speakResponse("Page \(scan.pages.count) ajoutée. Première ligne. " + String(text.prefix(75)))
+            return true
+        }
+        return false
+    }
+
+    private func handleAssist(_ key: String, original: String) async -> Bool {
+        let needsView = ["lis l ecran", "lis cet ecran", "lis mon ecran", "lis le texte a l ecran",
+                         "quelle est cette couleur", "detecte la couleur", "dis moi la couleur",
+                         "y a t il de la lumiere", "detecte la lumiere", "quel est le niveau de lumiere",
+                         "traduis cette etiquette", "traduis ce texte", "traduis l etiquette",
+                         "que vois tu a gauche", "que vois tu a droite", "que vois tu en haut", "que vois tu en bas", "que vois tu au centre",
+                         "liste les equipements", "inventaire de l installation", "quels ports sont visibles"]
+        let search = key.hasPrefix("ou est ") || key.hasPrefix("ou se trouve ")
+        guard needsView.contains(key) || search else { return false }
+        if key.contains("couleur") || key.contains("lumiere") {
+            guard EdithPlugins.shared.enabled("local.color") else { speakResponse("Le plugin couleur et lumière est désactivé."); return true }
+        }
+        if key.contains("traduis") {
+            guard EdithPlugins.shared.enabled("local.translate") else { speakResponse("Le plugin traduction est désactivé."); return true }
+        }
+        if search {
+            guard EdithPlugins.shared.enabled("local.find") else { speakResponse("Le plugin recherche d’objet est désactivé."); return true }
+        }
+        guard glassesManager.isRegistered else { speakResponse("Connecte les lunettes."); return true }
+        guard let image = await detailedFrame() else { speakResponse("Aucune vue récente."); return true }
+        if key.hasPrefix("lis ") {
+            let text = await EdithField.screenText(image)
+            speakResponse(text.isEmpty ? "Aucun texte d’écran lisible." : String(text.prefix(400)))
+            return true
+        }
+        if key.contains("couleur") { speakResponse(EdithField.colorName(image)); return true }
+        if key.contains("lumiere") { speakResponse(EdithField.light(image)); return true }
+        if key.contains("traduis") { speakResponse(await EdithField.translateLabel(image)); return true }
+        if key.contains("que vois tu") { speakResponse(await EdithField.zone(key, data: image)); return true }
+        if key.contains("equipement") || key.contains("installation") || key.contains("ports") {
+            guard EdithPlugins.shared.enabled("local.field") else { speakResponse("Le plugin terrain est désactivé."); return true }
+            let text = await EdithField.screenText(image)
+            let inventory = EdithField.inventory(text)
+            EdithDesk.shared.lastRead = text
+            speakResponse(String(inventory.prefix(420)))
+            return true
+        }
+        if search {
+            let query = EdithPhrase.payload(original: original, after: ["où est ", "ou est ", "où se trouve ", "ou se trouve "])
+            speakResponse(await EdithField.locate(query, in: image))
+            return true
+        }
+        return false
+    }
+
     func inspectionReport() async {
         let desk = EdithDesk.shared
-        guard !desk.busy, !desk.photos.isEmpty, UserDefaults.standard.bool(forKey: "edith.rapports") else { return }
+        guard !desk.busy, !desk.photos.isEmpty else { return }
+        if !UserDefaults.standard.bool(forKey: "edith.rapports") {
+            var facts: [EdithFacts] = []
+            for photo in desk.photos { facts.append(await EdithQuality.facts(photo)) }
+            let text = EdithReport.local(objective: "inspection", facts: facts, includePhotos: true)
+            setReport(text, images: desk.photos)
+            desk.message = reportFile == nil ? "Rapport local sans PDF." : "Rapport local et PDF disponibles."
+            return
+        }
         desk.busy = true
         defer { desk.busy = false }
         let views = desk.photos

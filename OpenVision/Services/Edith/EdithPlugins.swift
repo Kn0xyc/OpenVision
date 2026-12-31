@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import UIKit
 
 struct EdithShortcutPlugin: Identifiable, Codable, Equatable {
     let id: String
@@ -56,6 +57,30 @@ final class EdithPlugins: ObservableObject {
     func set(_ key: String, _ value: Bool) {
         if value { disabled.remove(key) } else { disabled.insert(key) }
         defaults.set(Array(disabled), forKey: "edith.plugins.disabled")
+    }
+
+    func voiceSetting(_ phrase: String) -> String? {
+        let on = phrase.hasPrefix("active le plugin ")
+        guard on || phrase.hasPrefix("desactive le plugin ") else { return nil }
+        let name = phrase.split(separator: " ").dropFirst(3).joined(separator: " ")
+        guard UIApplication.shared.applicationState == .active else {
+            return "Ouvre Édith pour modifier les plugins."
+        }
+        if name.contains("tesla") || name.contains("rapport") || name.contains("confidential")
+            || name.contains("produit") || name.contains("chatgpt") {
+            return "Ce réglage de confidentialité se change uniquement sur l’iPhone."
+        }
+        if let app = EdithDestination.all.first(where: { EdithDesk.normalize($0.name) == name }) {
+            set("app." + app.name, on)
+        } else if let route = EdithEndpoint.allCases.first(where: { EdithDesk.normalize($0.title) == name }) {
+            if route == .privacy && on {
+                return "Le masquage des données sensibles s’active uniquement sur l’iPhone."
+            }
+            set("relay." + route.rawValue, on)
+        } else {
+            return "Vérifie le nom dans Plugins. Tesla, les autorisations et les raccourcis se configurent sur l’iPhone."
+        }
+        return on ? "Plugin activé." : "Plugin désactivé."
     }
 
     func match(_ normalized: String) -> EdithShortcutPlugin? {

@@ -78,6 +78,13 @@ trap cleanup EXIT
 mkdir -p "$STAGE/Payload"
 cp -R "$APP_PATH" "$STAGE/Payload/"
 
+EXT="$STAGE/Payload/OpenVision.app/PlugIns/EdithLive.appex"
+test -f "$EXT/EdithLive" || { echo "Missing EdithLive extension"; exit 1; }
+HOST_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")
+EXT_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$EXT/Info.plist")
+[[ "$EXT_ID" == "$HOST_ID.edithlive" ]] || { echo "Unexpected extension bundle: $EXT_ID"; exit 1; }
+chmod u+w "$EXT/EdithLive"
+
 # Finder/zip converts non-writable SDK binaries into DOS read-only entries.
 # Only touch the staged copy: iLoader must be able to sign both frameworks.
 for name in MWDATCamera MWDATCore MWDATMotion MWDATInputs MWDATSpeech; do

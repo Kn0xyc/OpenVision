@@ -13,6 +13,7 @@ struct VoiceSettingsView: View {
     @ObservedObject private var relay = EdithRelay.shared
     @ObservedObject private var piper = CloudTTSService.edith
     @AppStorage("edith.piperSpeed") private var piperSpeed = 1.0
+    @AppStorage("edith.live") private var liveStatus = true
     @AppStorage("edith.continueAudio") private var continueAudio = true
 
     // MARK: - Computed Properties
@@ -123,7 +124,8 @@ struct VoiceSettingsView: View {
             // Conversation Section
             Section {
                 Toggle("Continuer une session audio en arrière-plan", isOn: $continueAudio)
-                Text("Le micro reste actif pendant la session quand tu changes d’app ou verrouilles l’iPhone. Un appel peut interrompre l’écoute.").font(.footnote)
+                Toggle("Activité en direct sur l’écran verrouillé", isOn: $liveStatus)
+                Text("Réglage réversible. En arrière-plan, une session démarrée volontairement ignore le délai de silence. Cela consomme plus de batterie. Dis « Termine la session » ou « Coupe le micro » pour arrêter. Le micro ne se réactive pas tout seul. Un appel ou Siri peut interrompre l’écoute. L’activité en direct affiche seulement l’état et la durée, sans transcription. ActivityKit ne maintient pas l’application en vie. iOS ou le SDK Meta peuvent suspendre caméra et micro.").font(.footnote)
                 Picker("Fin automatique après", selection: $settingsManager.settings.conversationTimeout) {
                     Text("15 secondes").tag(TimeInterval(15))
                     Text("30 secondes").tag(TimeInterval(30))

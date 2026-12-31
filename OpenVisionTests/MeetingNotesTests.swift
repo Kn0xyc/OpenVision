@@ -7,6 +7,17 @@ import XCTest
 
 final class MeetingNotesTests: XCTestCase {
 
+    func testEdithHandsFree() {
+        XCTAssertTrue(VoiceAgentViewModel.demandeRapport("Édith, fais-moi un rapport complet de ce que tu vois."))
+        XCTAssertTrue(VoiceAgentViewModel.demandeRapport("Prépare un rapport détaillé sur cet écran"))
+        XCTAssertFalse(VoiceAgentViewModel.demandeRapport("Ne fais pas de rapport de ce que tu vois"))
+        XCTAssertFalse(VoiceAgentViewModel.demandeRapport("Précise le rapport sur cette image"))
+        XCTAssertEqual(EdithVoiceRequest("quel temps fait il a nice")?.value, "nice")
+        XCTAssertEqual(EdithVoiceRequest("recherche sur le web test")?.route, .search)
+        XCTAssertNil(EdithVoiceRequest("ne recherche pas sur le web test"))
+        XCTAssertNil(EdithVoiceRequest("recherche sur le web"))
+    }
+
     func testEdithFR() {
         XCTAssertTrue(MeetingNotesLogic.isStartCommand("Édith, commence à prendre des notes"))
         XCTAssertFalse(MeetingNotesLogic.isStartCommand("Ne commence pas à prendre des notes"))

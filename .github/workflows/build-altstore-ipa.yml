@@ -29,6 +29,8 @@ on:
       - "Config.xcconfig.ci"
       - "project.yml"
       - "OpenVision/**"
+      - "OpenVisionTests/**"
+      - "EdithLive/**"
       - "Vendor/**"
       - "OpenVision.xcodeproj/**"
   pull_request:
@@ -38,6 +40,8 @@ on:
       - "Config.xcconfig.ci"
       - "project.yml"
       - "OpenVision/**"
+      - "OpenVisionTests/**"
+      - "EdithLive/**"
       - "Vendor/**"
 
 concurrency:

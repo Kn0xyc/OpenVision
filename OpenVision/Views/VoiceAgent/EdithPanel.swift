@@ -290,6 +290,15 @@ struct EdithPanel: View {
             guard let route = EdithEndpoint.spoken(EdithDesk.normalize(phrase)) else { return true }
             return plugins.enabled(route)
         }
+        examples += EdithRegistry.catalogueExamples()
+        examples += ["Fais-moi un rapport complet sur ce que tu vois", "Précise le rapport en détaillant les erreurs",
+                     "Question sur la photo quels voyants sont allumés", "Comment utiliser le scan ?",
+                     "Active le plugin météo", "Désactive le plugin météo"]
+        examples += ["Météo à Nice", "Localise la ville de Paris", "Recherche sur le web météo marine",
+                     "Lis mes suggestions", "Liste les connecteurs", "Liste les profils"].filter { phrase in
+            guard let request = EdithVoiceRequest(EdithDesk.normalize(phrase)) else { return false }
+            return plugins.enabled(request.route)
+        }
         examples += EdithDestination.all.filter { plugins.enabled($0) }.map { "Ouvre " + $0.name }
         examples += plugins.actions.filter { plugins.allowed($0) }.map { $0.spoken }
         return Section("Commandes en session vocale standard") {

@@ -222,16 +222,25 @@ final class EdithDesk: ObservableObject {
     }
 
     nonisolated static func read(_ data: Data) async throws -> String {
+        let lines = try await readText(data)
+        let tags = try await readCodes(data)
+        return (tags + (lines.isEmpty ? [] : [lines])).joined(separator: "\n")
+    }
+
+    nonisolated static func readText(_ data: Data) async throws -> String {
         let text = VNRecognizeTextRequest()
         text.recognitionLevel = .accurate
         text.minimumTextHeight = 0.006
         text.usesLanguageCorrection = false
         text.recognitionLanguages = ["fr-FR", "en-US"]
+        try VNImageRequestHandler(data: data, options: [:]).perform([text])
+        return (text.results?.compactMap { $0.topCandidates(1).first?.string } ?? []).joined(separator: "\n")
+    }
+
+    nonisolated static func readCodes(_ data: Data) async throws -> [String] {
         let codes = VNDetectBarcodesRequest()
-        try VNImageRequestHandler(data: data, options: [:]).perform([text, codes])
-        let lines = text.results?.compactMap { $0.topCandidates(1).first?.string } ?? []
-        let tags = codes.results?.compactMap { $0.payloadStringValue } ?? []
-        return (tags + lines).joined(separator: "\n")
+        try VNImageRequestHandler(data: data, options: [:]).perform([codes])
+        return codes.results?.compactMap { $0.payloadStringValue } ?? []
     }
 
     func request(_ id: String? = nil, method: String, prompt: String? = nil) async throws -> EdithJob? {

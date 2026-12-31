@@ -4,6 +4,8 @@ import LocalAuthentication
 struct EdithPluginCatalogue: View {
     @ObservedObject private var plugins = EdithPlugins.shared
     @AppStorage("edith.rapports") private var reports = false
+    @AppStorage("edith.rapports.relais") private var relayReports = false
+    @AppStorage("edith.produits") private var products = false
     @AppStorage("edith.detail") private var detail = true
     @AppStorage("edith.autoPause") private var autoPause = false
     @AppStorage("edith.alerts") private var alerts = false
@@ -37,8 +39,23 @@ struct EdithPluginCatalogue: View {
             if matches("Alertes calendrier", anticipate) { Toggle("Alertes calendrier en session", isOn: $anticipate) }
             if matches("Rapports ChatGPT", reports) {
                 Toggle("Rapports ChatGPT", isOn: $reports)
-                Text("Une demande vocale de rapport sur une vue transmet la photo et la demande à ChatGPT.").font(.footnote)
+                Text("Consentement distinct. Une demande vocale de rapport peut transmettre la photo à ChatGPT. Sans ce réglage, Édith fait un rapport local.").font(.footnote)
             }
+            if matches("Rapports relais", relayReports) {
+                Toggle("Rapports via le relais V4", isOn: $relayReports)
+                Text("Consentement distinct de ChatGPT. Aucune bascule silencieuse entre fournisseurs. Le plugin vision doit rester actif.").font(.footnote)
+            }
+            if matches("Identification produit", products) {
+                Toggle("Identifier un produit via Open Food Facts", isOn: $products)
+                Text("Envoie seulement le code-barres à Open Food Facts. Aucune URL n’est ouverte. Désactivé par défaut.").font(.footnote)
+            }
+            if matches("Lecture locale", plugins.enabled("local.read")) { Toggle("Lecture locale", isOn: toggle("local.read")) }
+            if matches("Scan local", plugins.enabled("local.scan")) { Toggle("Scan multipage", isOn: toggle("local.scan")) }
+            if matches("Rapport local", plugins.enabled("local.report")) { Toggle("Rapport local", isOn: toggle("local.report")) }
+            if matches("Couleur lumière", plugins.enabled("local.color")) { Toggle("Couleur et lumière", isOn: toggle("local.color")) }
+            if matches("Traduction étiquette", plugins.enabled("local.translate")) { Toggle("Traduction d’étiquette", isOn: toggle("local.translate")) }
+            if matches("Recherche objet", plugins.enabled("local.find")) { Toggle("Recherche d’objet", isOn: toggle("local.find")) }
+            if matches("Zones", plugins.enabled("local.zone")) { Toggle("Description par zone", isOn: toggle("local.zone")) }
         }
     }
 

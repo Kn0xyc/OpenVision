@@ -516,12 +516,19 @@ final class VoiceCommandService: ObservableObject {
         print("[VoiceCommand] Exited conversation mode")
     }
 
+    private var handsFree = false
+    func maintainConversation(_ enabled: Bool) {
+        guard handsFree != enabled else { return }
+        handsFree = enabled
+        if state == .conversationMode { startConversationTimeout() }
+    }
+
     /// Start conversation timeout (auto-exit after silence)
     private func startConversationTimeout() {
         conversationTimeoutTimer?.invalidate()
         conversationTimeoutTimer = nil
         let interval = SettingsManager.shared.settings.conversationTimeout
-        guard interval > 0 else { return }
+        guard !handsFree, interval > 0 else { return }
         conversationTimeoutTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 self?.handleConversationTimeout()
@@ -531,7 +538,7 @@ final class VoiceCommandService: ObservableObject {
 
     /// Handle conversation timeout - exit if user hasn't spoken
     private func handleConversationTimeout() {
-        guard state == .conversationMode else { return }
+        guard !handsFree, state == .conversationMode else { return }
 
         if hasSpokenThisTurn {
             // User spoke, wait for them to finish (silence timer handles this)
