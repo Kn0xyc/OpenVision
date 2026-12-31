@@ -20,6 +20,8 @@ enum EdithPrivacy {
         if EdithLife.discret { parts.append("Mode discret actif.") }
         if EdithLife.prive { parts.append("Mode privé actif. Les souvenirs facultatifs ne sont pas écrits.") }
         if EdithLife.brief { parts.append("Réponses brèves par défaut.") }
+        if EdithCatalog.conduite { parts.append("Mode conduite actif.") }
+        parts.append("Initiative \(EdithLife.initiative), humour \(EdithLife.humour).")
         return parts.joined(separator: " ")
     }
 }

@@ -58,11 +58,52 @@ enum EdithRegistry {
     }
 
     @MainActor
-    static func whyUnavailable() -> String {
+    static func whyUnavailable(_ query: String = "") -> String {
         if EdithPrivacy.offline {
-            return "Le mode sans réseau est actif. Les fonctions distantes sont refusées. Dictée, OCR, mémoire locale et aide restent disponibles. Dis « Quitte le mode sans réseau » pour rétablir les services distants déjà autorisés."
+            return "État hors connexion. Le mode sans réseau est actif. Les fonctions distantes sont refusées. Dictée, OCR, mémoire locale et aide restent disponibles. Dis « Quitte le mode sans réseau » pour rétablir les services distants déjà autorisés."
         }
-        return "Dis le nom de la fonction. Je vérifie le plugin, le consentement, les lunettes ou l’autorisation réelle. Je n’invente pas une disponibilité."
+        let key = EdithPhrase.prepare(query).key
+        if let action = action(for: key) ?? actions.first(where: { key.contains(EdithDesk.normalize($0.title)) }) {
+            let state = availability(of: action)
+            return "\(action.title) : \(state.0). \(state.1)"
+        }
+        let blocked = actions.compactMap { action -> String? in
+            let state = availability(of: action)
+            return state.0 == "prêt" ? nil : "\(action.title) \(state.0)"
+        }
+        if blocked.isEmpty { return "Toutes les actions listées sont prêtes selon les plugins actuels. Je n’invente pas une panne." }
+        return "Indisponibles : " + blocked.prefix(8).joined(separator: " ; ") + ". Dis le nom de la fonction pour le détail."
+    }
+
+    @MainActor
+    static func availability(of action: EdithAction) -> (String, String) {
+        if action.plugin == "tesla" {
+            return EdithPlugins.shared.tesla ? ("prêt", "Tesla reste soumis à confirmation sur l’iPhone.") : ("désactivé", "Tesla est coupé par défaut.")
+        }
+        if action.plugin == "privacy.chatgpt" {
+            return UserDefaults.standard.bool(forKey: "edith.rapports") ? ("prêt", "Consentement ChatGPT déjà donné.") : ("non configuré", "Les rapports ChatGPT ne sont pas autorisés.")
+        }
+        if action.plugin == "privacy.relais" {
+            return UserDefaults.standard.bool(forKey: "edith.rapports.relais") ? ("prêt", "Consentement relais déjà donné.") : ("non configuré", "Les rapports relais ne sont pas autorisés.")
+        }
+        if action.plugin == "privacy.produits" {
+            return UserDefaults.standard.bool(forKey: "edith.produits") ? ("prêt", "Identification produit autorisée.") : ("non configuré", "L’identification produit n’est pas autorisée.")
+        }
+        if action.plugin.hasPrefix("relay.") {
+            let raw = String(action.plugin.dropFirst(6))
+            if let route = EdithEndpoint(rawValue: raw), !EdithPlugins.shared.enabled(route) {
+                return ("désactivé", "Le plugin relais est coupé.")
+            }
+            if EdithPrivacy.offline { return ("hors connexion", "Le mode sans réseau bloque le relais.") }
+            return ("prêt", "Le relais reste soumis à l’URL et à la clé déjà saisies.")
+        }
+        if !EdithPlugins.shared.enabled(action.plugin) {
+            return ("désactivé", "Le plugin est coupé.")
+        }
+        if EdithPrivacy.offline && (action.plugin.hasPrefix("relay.") || action.id.contains("weather") || action.id.contains("web")) {
+            return ("hors connexion", "Le mode sans réseau est actif.")
+        }
+        return ("prêt", "Disponible selon les autorisations déjà accordées.")
     }
 
     @MainActor
@@ -354,23 +395,32 @@ enum EdithRegistry {
               examples: ["Quand je dis range ceci, fais lis l’écran puis retiens ce qui est sur ce bureau"],
               usage: "Compile un plan local d’étapes déjà présentes, simule, puis active après confirmation. Aucun code téléchargé.", risk: .confirm),
         .init(id: "life.look", plugin: "local.memory", title: "Conversation visuelle",
-              aliases: ["regarde moi ca", "celui de droite", "celui de gauche", "garde seulement celui de droite"],
+              aliases: ["regarde moi ca", "celui de droite", "celui de gauche", "garde seulement celui de droite", "le deuxieme", "le premier"],
               examples: ["Regarde-moi ça"], usage: "Extrait les régions de la même photo, permet de choisir, garder et comparer sans inventer.", risk: .low),
         .init(id: "life.modes", plugin: "local.help", title: "Modes",
-              aliases: ["passe en mode discret", "quitte le mode discret", "passe en mode prive", "quitte le mode prive", "oublie cette conversation", "desormais reponds moi brievement"],
-              examples: ["Passe en mode discret"], usage: "Change le comportement de session : discret, privé, oubli de conversation.", risk: .low),
+              aliases: ["passe en mode discret", "quitte le mode discret", "passe en mode prive", "quitte le mode prive", "oublie cette conversation", "desormais reponds moi brievement", "passe en mode conduite", "quitte le mode conduite", "fais plus court pour cette fois"],
+              examples: ["Passe en mode discret"], usage: "Change le comportement de session : discret, privé, conduite, oubli de conversation.", risk: .low),
         .init(id: "life.qr", plugin: "local.read", title: "Destination du QR",
               aliases: ["dis moi ou mene ce qr", "ou mene ce qr"],
               examples: ["Dis-moi où mène ce QR"], usage: "Annonce le domaine, le contact ou le Wi-Fi sans ouvrir ni se connecter.", risk: .low),
         .init(id: "life.album", plugin: "local.memory", title: "Album local",
-              aliases: ["termine et propose un album", "garde cet album", "retire la troisieme"],
-              examples: ["Garde les meilleurs moments pendant quinze minutes"], usage: "Sélection locale, aperçu, retrait, aucune publication.", risk: .confirm),
+              aliases: ["termine et propose un album", "garde cet album", "retire la troisieme", "fais un petit film", "raconte moi cette journee", "fais une carte postale"],
+              examples: ["Garde les meilleurs moments pendant quinze minutes"], usage: "Sélection locale, aperçu, retrait, film local, aucune publication.", risk: .confirm),
         .init(id: "life.cook", plugin: "local.daily", title: "Cuisine",
-              aliases: ["sans four"],
+              aliases: ["sans four", "par quoi remplacer le beurre", "convertis en grammes", "ajoute le reste a ma liste", "guide moi a mon rythme", "repete l etape"],
               examples: ["Avec ce qu’il y a dans le frigo, propose un dîner"], usage: "Liste les ingrédients vus, croise les recettes importées, n’invente pas un plat.", risk: .low),
         .init(id: "life.walk", plugin: "local.daily", title: "Balade",
-              aliases: ["retiens ce restaurant pour samedi"],
+              aliases: ["retiens ce restaurant pour samedi", "raconte moi ce batiment", "moins souvent", "arrete la balade"],
               examples: ["J’ai quarante minutes, surprends-moi"], usage: "Propose des lieux proches si la position et Plans sont disponibles.", risk: .low),
+        .init(id: "life.home", plugin: "local.memory", title: "Maison et rangement",
+              aliases: ["dernier regard avant de quitter", "extrais la palette", "ou sont mes rallonges"],
+              examples: ["Où sont mes rallonges ?"], usage: "Retrouve une dernière observation datée. Ne déclare pas un objet absent s’il peut être masqué.", risk: .low),
+        .init(id: "life.day", plugin: "local.daily", title: "Journée et stationnement",
+              aliases: ["reconstitue ma journee", "je me suis gare ici", "ou ai je gare la voiture", "challenge cette proposition", "prepare mon intervention"],
+              examples: ["Reconstitue ma journée"], usage: "Cite les sources locales, les trous de chronologie et le dernier stationnement noté.", risk: .low),
+        .init(id: "life.persona", plugin: "local.help", title: "Personnalité",
+              aliases: ["plus d humour", "moins d humour", "plus d initiative", "moins d initiative", "personnalite par defaut", "pourquoi cette suggestion", "n en parle plus"],
+              examples: ["Moins d’humour"], usage: "Règle initiative et humour. L’initiative n’autorise ni captation ni notification.", risk: .low),
         .init(id: "daily.pace", plugin: "local.daily", title: "Allure",
               aliases: ["donne mon allure tous les kilometres", "arrete l allure"],
               examples: ["Donne mon allure tous les kilomètres"], usage: "Suit la distance sur demande et exclut les pauses.", risk: .low)

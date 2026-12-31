@@ -2826,7 +2826,9 @@ final class VoiceAgentViewModel: ObservableObject {
         guard !text.isEmpty else { return }
         lastSpeech = text
         if !EdithLife.prive { recordAssistantReply(text) }
-        let spoken = (EdithLife.discret || EdithLife.brief) ? EdithLife.shorten(text) : text
+        let shorten = EdithLife.discret || EdithLife.brief || EdithCatalog.conduite || EdithCatalog.onceBrief
+        if EdithCatalog.onceBrief { EdithCatalog.onceBrief = false }
+        let spoken = shorten ? EdithLife.shorten(text) : text
         // Perceived latency ends here: the gap between this and speechEnd is the wearer's wait.
         // (An approximation — synthesis still has to start — but it is the moment we hand off,
         // and the difference between Kokoro and Apple TTS shows up in `ttsLeadIn`.)
@@ -3371,8 +3373,8 @@ extension VoiceAgentViewModel {
             speakResponse(EdithRegistry.offlinePluginsSpoken())
             return true
         }
-        if ["pourquoi c est indisponible", "pourquoi indisponible"].contains(key) {
-            speakResponse(EdithRegistry.whyUnavailable())
+        if key.hasPrefix("pourquoi") && key.contains("indisponible") {
+            speakResponse(EdithRegistry.whyUnavailable(prepared.original))
             return true
         }
         if ["que peux tu faire", "aide", "affiche les commandes", "quelles commandes"].contains(key) {

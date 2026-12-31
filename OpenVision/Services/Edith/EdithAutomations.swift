@@ -16,7 +16,12 @@ final class EdithAutomations: ObservableObject {
         "lis l ecran", "lis ce document", "lis le code",
         "retiens ce qui est sur ce bureau", "inventaire visuel",
         "quelle est cette couleur", "guide moi pour lire cet ecran",
-        "montre la photo du rappel", "etat du mode sans reseau"
+        "montre la photo du rappel", "etat du mode sans reseau",
+        "regarde moi ca", "celui de droite", "garde cet album",
+        "propose un diner", "sans four", "relis les points urgents",
+        "retire la derniere photo", "classe le rapport",
+        "reconstitue ma journee", "extrais la palette",
+        "etat des plugins", "que peux tu faire sans reseau"
     ]
 
     private(set) var items: [EdithAutomation] = []

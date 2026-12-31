@@ -17,16 +17,18 @@ struct MainTabView: View {
     // MARK: - Tab Enum
 
     enum Tab: String, CaseIterable {
-        case voice = "Voix"
-        case meetings = "Réunions"
-        case history = "Historique"
-        case settings = "Réglages"
+        case voice = "Édith"
+        case meetings = "Activités"
+        case history = "Mémoire"
+        case plugins = "Extensions"
+        case settings = "Préférences"
 
         var icon: String {
             switch self {
             case .voice: return "waveform.circle.fill"
             case .meetings: return "note.text"
             case .history: return "clock.fill"
+            case .plugins: return "puzzlepiece.extension"
             case .settings: return "gearshape.fill"
             }
         }
@@ -36,6 +38,7 @@ struct MainTabView: View {
             case .voice: return "waveform.circle.fill"
             case .meetings: return "note.text"
             case .history: return "clock.fill"
+            case .plugins: return "puzzlepiece.extension.fill"
             case .settings: return "gearshape.fill"
             }
         }
@@ -65,6 +68,15 @@ struct MainTabView: View {
                     Label(Tab.history.rawValue, systemImage: Tab.history.icon)
                 }
                 .tag(Tab.history)
+
+            NavigationStack {
+                List { EdithPluginCatalogue() }
+                    .navigationTitle("Extensions")
+            }
+            .tabItem {
+                Label(Tab.plugins.rawValue, systemImage: Tab.plugins.icon)
+            }
+            .tag(Tab.plugins)
 
             // Settings Tab
             SettingsView()

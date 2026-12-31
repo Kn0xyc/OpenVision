@@ -29,6 +29,13 @@ final class EdithLife: ObservableObject {
     var pendingAlbum: [Data] = []
     var pendingRestaurant: String?
     var noOven = false
+    var lastIngredients: [String] = []
+    var servings = 2
+    var walkActive = false
+    var walkLessOften = false
+    var lastWalkNarration = Date.distantPast
+    var filmURL: URL?
+    var parked: (Date, String)?
 
     static var discret: Bool {
         get { UserDefaults.standard.bool(forKey: "edith.discret") }
@@ -43,6 +50,22 @@ final class EdithLife: ObservableObject {
     static var brief: Bool {
         get { UserDefaults.standard.bool(forKey: "edith.brief") }
         set { UserDefaults.standard.set(newValue, forKey: "edith.brief") }
+    }
+
+    static var humour: Int {
+        get {
+            let value = UserDefaults.standard.object(forKey: "edith.humour") as? Int
+            return value ?? 20
+        }
+        set { UserDefaults.standard.set(min(100, max(0, newValue)), forKey: "edith.humour") }
+    }
+
+    static var initiative: Int {
+        get {
+            let value = UserDefaults.standard.object(forKey: "edith.initiative") as? Int
+            return value ?? 40
+        }
+        set { UserDefaults.standard.set(min(100, max(0, newValue)), forKey: "edith.initiative") }
     }
 
     static func shorten(_ text: String) -> String {
@@ -67,8 +90,15 @@ final class EdithLife: ObservableObject {
 
     func select(_ key: String) -> EdithRegion? {
         guard !regions.isEmpty else { return nil }
-        if key.contains("droite") { selected = regions.firstIndex(where: { $0.side == "droite" }) ?? (regions.count - 1) }
-        else if key.contains("gauche") { selected = regions.firstIndex(where: { $0.side == "gauche" }) ?? 0 }
+        if key.contains("droite") {
+            let matches = regions.enumerated().filter { $0.element.side == "droite" }
+            if matches.count > 1 { return nil }
+            selected = matches.first?.offset ?? (regions.count - 1)
+        } else if key.contains("gauche") {
+            let matches = regions.enumerated().filter { $0.element.side == "gauche" }
+            if matches.count > 1 { return nil }
+            selected = matches.first?.offset ?? 0
+        }
         else if key.contains("deuxieme") || key.contains("second") { selected = min(1, regions.count - 1) }
         else if key.contains("premier") { selected = 0 }
         else { return nil }
@@ -82,8 +112,8 @@ final class EdithLife: ObservableObject {
         var boxes = (request.results?.first?.salientObjects ?? []).map(\.boundingBox)
         if boxes.count < 2 {
             boxes = [
-                CGRect(x: 0, y: 0, width: 0.5, height: 1),
-                CGRect(x: 0.5, y: 0, width: 0.5, height: 1)
+                CGRect(x: 0, y: 0, width: 0.48, height: 1),
+                CGRect(x: 0.52, y: 0, width: 0.48, height: 1)
             ]
         }
         boxes.sort { $0.minX < $1.minX }
@@ -160,7 +190,7 @@ final class EdithLife: ObservableObject {
         if picked.isEmpty {
             return "Aucun instant conservé. La capture périodique n’a rien gardé, et aucun média autorisé n’est disponible. Je n’invente pas les photos manquantes."
         }
-        return "Album proposé : \(picked.count) photo(s) locales, classées par netteté. Dis « Retire la troisième » ou « Garde cet album ». Rien n’est publié."
+        return "Album proposé : \(picked.count) photo(s) locales, classées par netteté. Dis « Retire la troisième », « Garde cet album » ou « Fais un petit film ». Rien n’est publié."
     }
 
     func dropAlbumItem(_ index: Int) -> String {
@@ -200,17 +230,46 @@ final class EdithLife: ObservableObject {
     }
 
     func dinnerSuggestion(ingredients: [String]) -> String {
+        lastIngredients = ingredients
         guard !ingredients.isEmpty else {
             return "Je ne vois pas assez d’ingrédients confirmés. Le frigo entier n’est pas supposé visible."
         }
         let query = (noOven ? "sans four " : "") + ingredients.joined(separator: " ")
         let hits = DocumentStore.shared.search(query, k: 3)
+        let portions = " Pour \(servings) personnes, les quantités restent celles de la recette tant qu’elles ne sont pas lues."
         if hits.isEmpty {
-            return "Ingrédients vus ou lus : " + ingredients.joined(separator: ", ") + ". Aucune recette locale importée ne correspond. Je n’invente pas un plat."
+            return "Ingrédients vus ou lus : " + ingredients.joined(separator: ", ") + "." + portions + " Aucune recette locale importée ne correspond. Je n’invente pas un plat."
         }
         return "Ingrédients retenus : " + ingredients.joined(separator: ", ")
             + (noOven ? ". Contrainte : sans four." : ".")
+            + portions
             + " Pistes locales : " + hits.map { "\($0.documentTitle) — \(String($0.text.prefix(80)))" }.joined(separator: " ; ")
+    }
+
+    func dropIngredient(_ name: String) -> String {
+        let key = EdithDesk.normalize(name)
+        lastIngredients.removeAll { EdithDesk.normalize($0).contains(key) || key.contains(EdithDesk.normalize($0)) }
+        return dinnerSuggestion(ingredients: lastIngredients)
+    }
+
+    func substitute(_ name: String) -> String {
+        let table = ["beurre": "huile ou margarine, selon la recette", "lait": "boisson végétale si la recette le permet", "creme": "yaourt ou lait, selon l’usage"]
+        let key = EdithDesk.normalize(name)
+        guard let hit = table.first(where: { key.contains($0.key) }) else {
+            return "Pas de substitution locale sûre pour « \(name) ». Je n’invente pas un équivalent."
+        }
+        return "Substitution possible pour \(hit.key) : \(hit.value). À confirmer selon le plat."
+    }
+
+    func convert(_ phrase: String) -> String {
+        let key = EdithDesk.normalize(phrase)
+        if key.contains("tasse") && (key.contains("farine") || key.contains("flour")) {
+            return "Environ 120 grammes de farine par tasse, approximation culinaire. Ce n’est pas une pesée."
+        }
+        if key.contains("tasse") && key.contains("eau") {
+            return "Une tasse d’eau fait environ 240 millilitres, donc environ 240 grammes."
+        }
+        return "La conversion volume/masse dépend du produit. Nomme l’ingrédient. Je n’invente pas le poids."
     }
 
     func walkIdeas(minutes: Int) async -> String {
@@ -225,11 +284,114 @@ final class EdithLife: ObservableObject {
             let names = response.mapItems.prefix(2).compactMap { $0.name }
             if names.isEmpty { return "Aucun parc trouvé près de \(place ?? "ta position approximative"). Je n’invente pas d’itinéraire." }
             pendingRestaurant = names.first
-            return "Pour environ \(minutes) minutes, deux pistes proches : " + names.joined(separator: " ; ")
-                + ". Source : Plans. Dis « Retiens ce restaurant pour samedi » seulement si c’est bien le lieu voulu. Aucune coordonnée n’est partagée."
+            walkActive = true
+            var routes: [String] = []
+            for item in response.mapItems.prefix(2) {
+                let eta = await walkingMinutes(from: location, to: item)
+                let label = item.name ?? "lieu"
+                routes.append(eta.map { "\(label), environ \($0) min à pied" } ?? label)
+            }
+            return "Pour environ \(minutes) minutes, deux pistes proches : " + routes.joined(separator: " ; ")
+                + ". Source : Plans. Dis « Raconte-moi ce bâtiment », « Moins souvent », « Retiens ce restaurant pour samedi » ou « Arrête la balade ». Aucune coordonnée n’est partagée."
         } catch {
             return "Plans n’a pas répondu. Aucun parcours inventé."
         }
+    }
+
+    func walkingMinutes(from: CLLocation, to item: MKMapItem) async -> Int? {
+        let request = MKDirections.Request()
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: from.coordinate))
+        request.destination = item
+        request.transportType = .walking
+        let eta: MKDirections.ETAResponse? = await withCheckedContinuation { continuation in
+            MKDirections(request: request).calculateETA { response, _ in
+                continuation.resume(returning: response)
+            }
+        }
+        guard let eta else { return nil }
+        return max(1, Int((eta.expectedTravelTime / 60).rounded()))
+    }
+
+    func describeBuilding(image: Data?) async -> String {
+        let (location, place) = await LocationHelper.shared.currentPlace()
+        var parts: [String] = []
+        if let place, !place.isEmpty { parts.append("Lieu approximatif : \(place).") }
+        if let image {
+            let text = await EdithField.screenText(image)
+            let labels = await EdithDesk.categories(image)
+            if !text.isEmpty { parts.append("Texte lu : \(String(text.prefix(120))).") }
+            if !labels.isEmpty { parts.append("Indices visuels : \(labels).") }
+        }
+        if parts.isEmpty {
+            return "Je n’ai ni position autorisée ni vue exploitable. Je n’identifie pas le bâtiment."
+        }
+        parts.append("Identification incertaine. Aucune anecdote historique n’est inventée.")
+        if location == nil { parts.append("Position indisponible.") }
+        return parts.joined(separator: " ")
+    }
+
+    func reconstructDay() -> String {
+        let start = Calendar.current.startOfDay(for: Date())
+        var lines: [String] = []
+        for meeting in MeetingStore.shared.meetings where meeting.startedAt >= start {
+            lines.append("Réunion \(meeting.startedAt.formatted(date: .omitted, time: .shortened)) : \(meeting.title)")
+        }
+        for sighting in EdithMemory.shared.sightings where sighting.date >= start {
+            lines.append("Vue \(sighting.date.formatted(date: .omitted, time: .shortened)) : \(sighting.place)")
+        }
+        for entry in EdithDesk.shared.entries where entry.date >= start {
+            lines.append("Note \(entry.date.formatted(date: .omitted, time: .shortened)) : \(String(entry.text.prefix(80)))")
+        }
+        if lines.isEmpty { return "Aucune source locale aujourd’hui. Les trous de chronologie restent des trous." }
+        return "Journée locale, sources citées. " + lines.prefix(8).joined(separator: " ")
+    }
+
+    func inventoryCSV() -> String {
+        let rows = EdithMemory.shared.sightings.prefix(40).map { sighting in
+            let objects = sighting.objects.joined(separator: " ")
+            return [EdithCatalog.csvCell(sighting.date.ISO8601Format()), EdithCatalog.csvCell(sighting.place), EdithCatalog.csvCell(objects)].joined(separator: ",")
+        }
+        let csv = "date,lieu,objets\n" + rows.joined(separator: "\n")
+        let url = URL.applicationSupportDirectory.appendingPathComponent("edith-v3/inventaire.csv")
+        try? csv.data(using: .utf8)?.write(to: url, options: [.atomic, .completeFileProtection])
+        return rows.isEmpty ? "Aucun inventaire à exporter." : "CSV local prêt, \(rows.count) ligne(s). Les formules éventuelles sont échappées."
+    }
+
+    static func palette(_ data: Data) -> String {
+        guard let image = UIImage(data: data), let cg = image.cgImage else { return "Palette indisponible." }
+        let w = 12, h = 12
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return "Palette indisponible."
+        }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var samples: [String] = []
+        for point in [(2, 2), (9, 2), (6, 6), (2, 9), (9, 9)] {
+            let i = (point.1 * w + point.0) * 4
+            samples.append(String(format: "#%02X%02X%02X", pixels[i], pixels[i + 1], pixels[i + 2]))
+        }
+        return "Palette approximative selon la lumière : " + samples.joined(separator: ", ") + ". Ce n’est pas un rendu étalonné."
+    }
+
+    func rememberParking() async -> String {
+        let (_, place) = await LocationHelper.shared.currentPlace()
+        let label = place ?? "lieu non précisé"
+        parked = (Date(), label)
+        if !EdithLife.prive {
+            try? EdithDesk.shared.remember("Stationnement : \(label)")
+        }
+        return "Stationnement noté localement : \(label). Aucune coordonnée n’est partagée."
+    }
+
+    func whereParked() -> String {
+        if let parked {
+            return "Dernier stationnement noté le \(parked.0.formatted(date: .numeric, time: .shortened)), \(parked.1). Ce n’est pas un guidage véhicule."
+        }
+        if let entry = EdithDesk.shared.entries.first(where: { EdithDesk.normalize($0.text).contains("stationnement") }) {
+            return "Dernière note : \(entry.text). Ce n’est pas une position actuelle certaine."
+        }
+        return "Aucun stationnement conservé. Dis « Je me suis garé ici »."
     }
 
     func rememberPlace(_ name: String) -> String {

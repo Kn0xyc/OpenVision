@@ -41,7 +41,12 @@ extension VoiceAgentViewModel {
                 return true
             }
         }
+        if EdithCatalog.conduite, visualBlockedInDrive(key) {
+            speakResponse("Mode conduite. Je reporte les tâches visuelles. Dis « Quitte le mode conduite ».")
+            return true
+        }
         if await handleLife(key, original: original) { return true }
+        if await handleCatalog(key, original: original) { return true }
         if await handleTalk(key, original: original) { return true }
         if await handleMemory(key, original: original) { return true }
         if await handleInspectPlus(key, original: original) { return true }
@@ -492,13 +497,21 @@ extension VoiceAgentViewModel {
             return true
         }
         if ["celui de droite", "celui de gauche", "le deuxieme", "le premier", "et celui de droite"].contains(key) {
-            guard let region = EdithLife.shared.select(key) else { return false }
+            if EdithLife.shared.regions.isEmpty { return false }
+            guard let region = EdithLife.shared.select(key) else {
+                speakResponse("Plusieurs régions de ce côté. Dis « Le premier » ou « Le deuxième ». " + EdithLife.shared.spokenRegions())
+                return true
+            }
             let detail = region.text.isEmpty ? region.labels : String(region.text.prefix(160))
             speakResponse("Région \(region.index), \(region.side). \(detail.isEmpty ? "Aucun nom certain." : detail)")
             return true
         }
         if key.contains("garde seulement") {
-            _ = EdithLife.shared.select(key)
+            guard !EdithLife.shared.regions.isEmpty else { speakResponse("Aucune région extraite. Dis « Regarde-moi ça »."); return true }
+            if EdithLife.shared.select(key) == nil {
+                speakResponse("Plusieurs régions possibles. Précise le premier ou le deuxième. " + EdithLife.shared.spokenRegions())
+                return true
+            }
             speakResponse(EdithLife.shared.keepSelected())
             return true
         }
@@ -519,14 +532,62 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("dans le frigo") || key.contains("que preparer") || key.contains("propose un diner") {
+            if let count = peopleCount(in: key) { EdithLife.shared.servings = count }
             guard let image = await detailedFrame() else { speakResponse("Aucune vue."); return true }
             let facts = await EdithQuality.facts(image)
-            speakResponse(EdithLife.shared.dinnerSuggestion(ingredients: EdithLife.ingredients(from: facts.text, labels: facts.labels)))
+            let dinner = EdithLife.shared.dinnerSuggestion(ingredients: EdithLife.ingredients(from: facts.text, labels: facts.labels))
+            EdithCatalog.shared.kitchenSteps = dinner.components(separatedBy: ". ").filter { !$0.isEmpty }
+            EdithCatalog.shared.kitchenIndex = 0
+            var spoken = dinner
+            if EdithLife.initiative >= 40 && EdithCatalog.shared.canSuggest() {
+                spoken += " Je peux lancer un minuteur si tu veux."
+                EdithCatalog.shared.noteSuggestion("dîner proposé, minuteur facultatif")
+            }
+            speakResponse(spoken)
             return true
         }
         if key.contains("sans four") {
             EdithLife.shared.noOven = true
             speakResponse("Contrainte notée : sans four. Redis la demande de dîner.")
+            return true
+        }
+        if (key.contains("passe de") && key.contains("personnes")) || key.contains("pour cinq personnes") || (key.contains("pour trois") && key.contains("personne")) {
+            if let count = peopleCount(in: key) { EdithLife.shared.servings = count }
+            speakResponse(EdithLife.shared.dinnerSuggestion(ingredients: EdithLife.shared.lastIngredients))
+            return true
+        }
+        if key.hasPrefix("je n ai pas") {
+            let name = EdithPhrase.payload(original: original, after: ["je n’ai pas ", "je n ai pas ", "Je n’ai pas "])
+            speakResponse(EdithLife.shared.dropIngredient(name.isEmpty ? original : name))
+            return true
+        }
+        if key.contains("par quoi remplacer") {
+            let name = EdithPhrase.payload(original: original, after: ["par quoi remplacer ", "Par quoi remplacer "])
+            speakResponse(EdithLife.shared.substitute(name.isEmpty ? original : name))
+            return true
+        }
+        if key.contains("convertis") {
+            speakResponse(EdithLife.shared.convert(original))
+            return true
+        }
+        if key.contains("ajoute le reste") {
+            let rest = EdithLife.shared.lastIngredients
+            guard !rest.isEmpty else { speakResponse("Aucun reste d’ingrédients. Je n’invente pas la liste."); return true }
+            EdithTalk.shared.pendingMessage = rest.joined(separator: ", ")
+            speakResponse("Proposition : ajouter « \(rest.joined(separator: ", ")) ». Dis « Je confirme l’ajout ».")
+            return true
+        }
+        if ["guide moi a mon rythme", "repete l etape", "repete l'etape"].contains(key) {
+            let steps = EdithCatalog.shared.kitchenSteps
+            guard !steps.isEmpty else { speakResponse("Aucune étape de cuisine en cours."); return true }
+            let index = min(EdithCatalog.shared.kitchenIndex, steps.count - 1)
+            speakResponse("Étape \(index + 1) sur \(steps.count). \(steps[index])")
+            return true
+        }
+        if key.contains("passe au point suivant") && !EdithCatalog.shared.kitchenSteps.isEmpty {
+            EdithCatalog.shared.kitchenIndex = min(EdithCatalog.shared.kitchenIndex + 1, EdithCatalog.shared.kitchenSteps.count - 1)
+            let steps = EdithCatalog.shared.kitchenSteps
+            speakResponse("Étape \(EdithCatalog.shared.kitchenIndex + 1) sur \(steps.count). \(steps[EdithCatalog.shared.kitchenIndex])")
             return true
         }
         if key.contains("garde les meilleurs moments") || key.contains("quinze minutes") && key.contains("moments") {
@@ -558,17 +619,20 @@ extension VoiceAgentViewModel {
             speakResponse(EdithLife.shared.proposeAlbum())
             return true
         }
+        if key.contains("retire la troisieme") && key.contains("film") {
+            _ = EdithLife.shared.dropAlbumItem(2)
+            return await makeFilmFromPending()
+        }
         if key.contains("retire la troisieme") {
             speakResponse(EdithLife.shared.dropAlbumItem(2))
             return true
         }
-        if ["garde cet album", "fais un petit film"].contains(key) {
-            if key.contains("film") {
-                speakResponse(EdithLife.shared.keepAlbum() + " Le film n’est pas monté automatiquement. Les photos restent locales.")
-            } else {
-                speakResponse(EdithLife.shared.keepAlbum())
-            }
+        if key == "garde cet album" {
+            speakResponse(EdithLife.shared.keepAlbum())
             return true
+        }
+        if key.contains("fais un petit film") || key == "fais un petit film" {
+            return await makeFilmFromPending()
         }
         if key.contains("quarante minutes") || key.contains("surprends moi") || key.contains("organise une balade") {
             speakResponse(await EdithLife.shared.walkIdeas(minutes: key.contains("trente") ? 30 : 40))
@@ -576,6 +640,21 @@ extension VoiceAgentViewModel {
         }
         if key.contains("retiens ce restaurant") {
             speakResponse(EdithLife.shared.rememberPlace(""))
+            return true
+        }
+        if key.contains("raconte moi ce batiment") || key.contains("raconte ce batiment") {
+            EdithLife.shared.lastWalkNarration = Date()
+            speakResponse(await EdithLife.shared.describeBuilding(image: await detailedFrame()))
+            return true
+        }
+        if ["moins souvent"].contains(key) {
+            EdithLife.shared.walkLessOften = true
+            speakResponse("Narration moins fréquente. Dis-moi quand tu veux que je raconte.")
+            return true
+        }
+        if ["arrete la balade", "stop la balade"].contains(key) || (key == "stop" && EdithLife.shared.walkActive) {
+            EdithLife.shared.walkActive = false
+            speakResponse("Balade arrêtée. Aucun guidage dangereux n’est poursuivi.")
             return true
         }
         if ["relis les points urgents"].contains(key) {
@@ -607,7 +686,7 @@ extension VoiceAgentViewModel {
         return false
     }
 
-    private func startAlbumCapture() {
+    func startAlbumCapture() {
         let task = Task { [weak self] in
             while let self, !Task.isCancelled, EdithLife.shared.albumActive {
                 if let until = EdithLife.shared.albumUntil, Date() > until {
@@ -738,7 +817,7 @@ extension VoiceAgentViewModel {
         return "cuisine"
     }
 
-    private func currentOrShare() async -> Data? {
+    func currentOrShare() async -> Data? {
         if let share = EdithShare.shared.jpeg, EdithShare.shared.receivedAt.map({ Date().timeIntervalSince($0) < 600 }) == true {
             return share
         }
@@ -889,7 +968,7 @@ extension VoiceAgentViewModel {
         return "Aucune source autorisée pour ce moment. Les suppressions sont respectées."
     }
 
-    private func promisesSpoken() -> String {
+    func promisesSpoken() -> String {
         let items = MeetingStore.shared.meetings.prefix(4).flatMap { meeting in
             meeting.segments.map(\.text).filter { EdithDesk.normalize($0).contains("je vais") || EdithDesk.normalize($0).contains("je promets") || EdithDesk.normalize($0).contains("on doit") }
         }
@@ -955,5 +1034,39 @@ extension VoiceAgentViewModel {
             UIApplication.shared.open(url)
             speakResponse("Plans ouvert vers \(place). Vérifie l’adresse.")
         }
+    }
+
+    private func visualBlockedInDrive(_ key: String) -> Bool {
+        if ["coupe le micro", "termine la session", "annule", "repete", "silence"].contains(key) { return false }
+        return ["regarde", "lis ", "photo", "album", "frigo", "billet", "qr", "scan", "palette", "film", "zoome"].contains { key.contains($0) }
+    }
+
+    private func peopleCount(in key: String) -> Int? {
+        if let match = key.range(of: #"\d+"#, options: .regularExpression), let value = Int(key[match]), (1...12).contains(value) {
+            return value
+        }
+        let words = [("douze", 12), ("dix", 10), ("neuf", 9), ("huit", 8), ("sept", 7), ("six", 6), ("cinq", 5), ("quatre", 4), ("trois", 3), ("deux", 2)]
+        return words.first(where: { key.contains($0.0) })?.1
+    }
+
+    private func makeFilmFromPending() async -> Bool {
+        var frames = EdithLife.shared.pendingAlbum
+        if frames.count < 2 {
+            frames = EdithLife.shared.albumFrames.sorted { $0.2 > $1.2 }.prefix(5).map(\.1)
+        }
+        if frames.count < 2 {
+            frames = Array(EdithMemory.shared.sightings.compactMap(\.jpeg).prefix(5))
+        }
+        guard frames.count >= 2 else {
+            speakResponse("Il faut au moins deux photos locales. Je n’invente pas les instants manquants.")
+            return true
+        }
+        guard let url = await EdithFilm.make(from: frames) else {
+            speakResponse("Le film n’a pas pu être monté. Les photos restent locales.")
+            return true
+        }
+        EdithLife.shared.filmURL = url
+        speakResponse("Film local prêt, \(frames.count) photo(s), sans musique ajoutée et sans publication.")
+        return true
     }
 }

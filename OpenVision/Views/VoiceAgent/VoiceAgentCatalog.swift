@@ -1,0 +1,393 @@
+import Foundation
+import UIKit
+import CoreLocation
+
+extension VoiceAgentViewModel {
+    func handleCatalog(_ key: String, original: String) async -> Bool {
+        if EdithCatalog.conduite, visualBlocked(key) {
+            speakResponse("Mode conduite. Je reporte les tâches visuelles. Dis « Quitte le mode conduite ».")
+            return true
+        }
+        if ["passe en mode conduite", "mode conduite"].contains(key) {
+            EdithCatalog.conduite = true
+            speakResponse("Mode conduite. Réponses courtes, tâches visuelles reportées.")
+            return true
+        }
+        if ["quitte le mode conduite", "arrete le mode conduite"].contains(key) {
+            EdithCatalog.conduite = false
+            speakResponse("Mode conduite quitté.")
+            return true
+        }
+        if ["fais plus court pour cette fois", "plus court pour cette fois"].contains(key) {
+            EdithCatalog.onceBrief = true
+            speakResponse("Cette réponse sera plus courte. Le réglage durable reste inchangé.")
+            return true
+        }
+        if key.contains("plus d humour") { EdithLife.humour = min(100, EdithLife.humour + 15); speakResponse("Humour à \(EdithLife.humour) sur 100. Il s’efface en contexte discret."); return true }
+        if key.contains("moins d humour") { EdithLife.humour = max(0, EdithLife.humour - 15); speakResponse("Humour à \(EdithLife.humour) sur 100."); return true }
+        if key.contains("plus d initiative") { EdithLife.initiative = min(100, EdithLife.initiative + 15); speakResponse("Initiative à \(EdithLife.initiative) sur 100. Cela n’autorise ni captation ni notification."); return true }
+        if key.contains("moins d initiative") { EdithLife.initiative = max(0, EdithLife.initiative - 15); speakResponse("Initiative à \(EdithLife.initiative) sur 100."); return true }
+        if ["remets la personnalite par defaut", "personnalite par defaut"].contains(key) {
+            EdithLife.humour = 20
+            EdithLife.initiative = 40
+            speakResponse("Personnalité remise à initiative 40 et humour 20.")
+            return true
+        }
+        if ["dis une remarque legere", "un peu d humour"].contains(key) {
+            if EdithLife.discret || EdithCatalog.conduite || EdithLife.humour < 20 {
+                speakResponse("Pas de remarque légère dans ce contexte.")
+            } else {
+                speakResponse("Je reste sur les faits. Une remarque légère n’ajoute aucune information.")
+            }
+            return true
+        }
+        if ["plus tard"].contains(key), !EdithCatalog.shared.lastSuggestion.isEmpty {
+            speakResponse("Suggestion reportée.")
+            return true
+        }
+        if ["n en parle plus", "ne m en parle plus"].contains(key) {
+            EdithCatalog.shared.suggestionMuted = true
+            speakResponse("Je ne reprendrai pas cette suggestion.")
+            return true
+        }
+        if ["pourquoi cette suggestion"].contains(key) {
+            speakResponse(EdithCatalog.shared.lastSuggestion.isEmpty ? "Aucune suggestion récente." : "Suggestion fondée sur : \(EdithCatalog.shared.lastSuggestion)")
+            return true
+        }
+        if key.contains("immortalise") || key.contains("album du week") || (key.contains("dix minutes") && key.contains("seulement")) {
+            EdithLife.shared.albumActive = true
+            EdithLife.shared.albumPaused = false
+            EdithLife.shared.albumUntil = Date().addingTimeInterval(key.contains("dix") ? 10 * 60 : 15 * 60)
+            EdithLife.shared.albumFrames = []
+            startAlbumCapture()
+            speakResponse("Session album limitée. Capteurs visuels liés au flux déjà autorisé. Dis « Pause », « Reprends » ou « Termine et propose un album ».")
+            return true
+        }
+        if key.contains("trente dernieres secondes") {
+            speakResponse("Aucun tampon des trente dernières secondes n’était armé. Je ne filme pas rétroactivement.")
+            return true
+        }
+        if key.contains("raconte moi cette journee") || key.contains("raconte cette journee") {
+            speakResponse(EdithLife.shared.reconstructDay())
+            return true
+        }
+        if key.contains("bilan de mon annee") {
+            speakResponse(EdithCatalog.shared.yearRecap())
+            return true
+        }
+        if key.contains("montre moi avant") || key.contains("avant et apres") {
+            speakResponse(EdithCatalog.shared.beforeAfter())
+            return true
+        }
+        if key.contains("carte postale") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue pour la carte."); return true }
+            speakResponse(EdithCatalog.shared.postcard(from: image, title: "Carte Édith"))
+            return true
+        }
+        if key.contains("commentaire audio") {
+            speakResponse("Le commentaire audio n’est pas enregistré tout seul. Dicte « Retiens que » suivi du commentaire.")
+            return true
+        }
+        if key.contains("film de mes vacances") || key.contains("fais le film") {
+            return await makeLocalFilm()
+        }
+        if key.contains("explore avec moi") || key.contains("organise une balade") {
+            speakResponse(await EdithLife.shared.walkIdeas(minutes: 30))
+            return true
+        }
+        if key.contains("pourquoi cette rue") || key.contains("ressemblait cette place") {
+            speakResponse("Je n’ai pas de source locale d’archives. Je n’invente ni l’origine du nom ni l’aspect ancien.")
+            return true
+        }
+        if key.contains("style architectural") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            let facts = await EdithQuality.facts(image)
+            speakResponse(EdithCatalog.architecture(facts.labels, text: facts.text))
+            return true
+        }
+        if key.contains("quel est ce sommet") || key.contains("bateau") || key.contains("voiture ancienne") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            let facts = await EdithQuality.facts(image)
+            speakResponse(facts.labels.isEmpty ? "Aucun indice assez net. Proximité GPS et objet visé restent distincts." : "Indices : \(facts.labels). Identification incertaine.")
+            return true
+        }
+        if key.contains("reconnais cet arbre") || key.contains("quel oiseau") || key.contains("insecte") || key.contains("quelle roche") || key.contains("feuilles jaunissent") {
+            if key.contains("oiseau") && key.contains("chante") {
+                speakResponse(EdithCatalog.shared.soundHonest("Le chant d’oiseau"))
+                return true
+            }
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            let facts = await EdithQuality.facts(image)
+            if key.contains("jaunissent") {
+                speakResponse("Je peux décrire le jaunissement visible. Ce n’est pas un diagnostic de plante.")
+                return true
+            }
+            speakResponse(EdithCatalog.nature(facts.labels, text: facts.text))
+            return true
+        }
+        if key.contains("rappelle moi l arrosage") {
+            try? EdithDesk.shared.remember("Rappel arrosage demandé")
+            speakResponse("Rappel d’arrosage noté localement. Aucune plante n’est identifiée.")
+            return true
+        }
+        if key.contains("quelle etoile") {
+            speakResponse(EdithCatalog.shared.skyFallback())
+            return true
+        }
+        if key.contains("apprends moi quelque chose") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            let facts = await EdithQuality.facts(image)
+            speakResponse(EdithCatalog.shared.teach(from: facts.labels, text: facts.text))
+            return true
+        }
+        if key.contains("garde cette decouverte") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            let facts = await EdithQuality.facts(image)
+            speakResponse(EdithCatalog.shared.keepDiscovery(facts.labels.isEmpty ? facts.text : facts.labels))
+            return true
+        }
+        if key.contains("interroge moi demain") {
+            speakResponse(EdithCatalog.shared.quizTomorrow(EdithDesk.shared.lastRead.isEmpty ? original : EdithDesk.shared.lastRead))
+            return true
+        }
+        if key.contains("menu pour cinq") {
+            let hits = DocumentStore.shared.search("menu recette", k: 5)
+            speakResponse(hits.isEmpty ? "Aucune recette locale pour cinq jours. Je n’invente pas un menu." : "Pistes locales : " + hits.map(\.documentTitle).joined(separator: ", "))
+            return true
+        }
+        if key.contains("approche de sa date") || key.contains("date limite") && key.contains("frigo") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            speakResponse(EdithCatalog.dateKind(await EdithField.screenText(image)))
+            return true
+        }
+        if key.contains("est ce que j en ai deja") || key.contains("quelque chose de similaire") {
+            let query = EdithLife.shared.kept?.labels ?? EdithDesk.shared.lastRead
+            speakResponse(query.isEmpty ? "Nomme l’objet déjà possédé." : EdithMemory.shared.lastAppearance(query))
+            return true
+        }
+        if key.contains("vaut le coup") || key.contains("moins chere") || key.contains("compare au kilo") || key.contains("valeur d occasion") || key.contains("note mon panier") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            speakResponse(EdithCatalog.priceRead(await EdithField.screenText(image)))
+            return true
+        }
+        if key.contains("compatible avec le mien") {
+            let read = EdithDesk.shared.lastRead
+            speakResponse(read.isEmpty ? "Lis d’abord la référence. Je n’invente pas la compatibilité." : "Référence lue : \(String(read.prefix(80))). La compatibilité n’est affirmée que si les deux références sont présentes.")
+            return true
+        }
+        if key.contains("ce meuble rentre") || key.contains("rentre dans ma voiture") {
+            speakResponse(EdithCatalog.fitCheck(original: original))
+            return true
+        }
+        if key.contains("ajoute ce plat") || key.contains("journal des repas") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            let facts = await EdithQuality.facts(image)
+            speakResponse(EdithCatalog.shared.mealPropose(facts.text, labels: facts.labels))
+            return true
+        }
+        if key == "je confirme le journal" {
+            speakResponse(EdithCatalog.shared.mealConfirm())
+            return true
+        }
+        if key.contains("range ca dans le carton") || key.hasPrefix("je range") {
+            let box = original
+            guard let image = await currentOrShare() else {
+                speakResponse(EdithCatalog.shared.boxPlace(box))
+                return true
+            }
+            let facts = await EdithQuality.facts(image)
+            if EdithLife.prive {
+                speakResponse("Mode privé. Le rangement n’est pas mémorisé.")
+                return true
+            }
+            try? EdithMemory.shared.rememberSighting(place: box, objects: EdithMemory.inventoryObjects(labels: facts.labels, text: facts.text), text: facts.text, jpeg: image)
+            speakResponse("Rangement noté dans \(box). Ce n’est pas une position actuelle garantie.")
+            return true
+        }
+        if key.contains("ou sont mes") || key.contains("laisse dans cette chambre") {
+            let query = EdithPhrase.payload(original: original, after: ["où sont mes ", "ou sont mes ", "qu’est-ce que j’ai laissé dans ", "qu est ce que j ai laisse dans "])
+            speakResponse(EdithMemory.shared.lastAppearance(query.isEmpty ? original : query))
+            return true
+        }
+        if key.contains("dernier regard") || key.contains("avant de quitter") {
+            speakResponse(EdithCatalog.shared.lastLook())
+            return true
+        }
+        if key.contains("quelle ambiance") || key.contains("decris cette ambiance") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            let facts = await EdithQuality.facts(image)
+            speakResponse(facts.labels.isEmpty ? "Ambiance non décrite faute d’indices." : "Indices d’ambiance : \(facts.labels). Aucun diagnostic de pièce.")
+            return true
+        }
+        if key.contains("propose des harmonies") || key.contains("extrais la palette") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            speakResponse(EdithLife.palette(image))
+            return true
+        }
+        if key.contains("retrouve la notice") {
+            let query = EdithDesk.shared.lastRead.isEmpty ? original : EdithDesk.shared.lastRead
+            let hits = DocumentStore.shared.search(query, k: 3)
+            speakResponse(hits.isEmpty ? "Aucune notice locale. Importe le document." : hits.map { "\($0.documentTitle) — \(String($0.text.prefix(80)))" }.joined(separator: " ; "))
+            return true
+        }
+        if key.contains("elle a aime") || key.contains("il a aime") {
+            if EdithLife.prive { speakResponse("Mode privé. La préférence n’est pas notée."); return true }
+            try? EdithDesk.shared.remember(original)
+            speakResponse("Préférence notée telle que tu l’as dite. Aucun lien n’est inféré.")
+            return true
+        }
+        if key.contains("idee de cadeau") {
+            speakResponse(EdithCatalog.shared.giftIdea())
+            return true
+        }
+        if key.contains("sortie pour samedi") || key.contains("organise une soiree") {
+            speakResponse(EdithCatalog.shared.weekendIdea())
+            return true
+        }
+        if key.contains("ecrire un discours") {
+            speakResponse(EdithCatalog.shared.speechOutline())
+            return true
+        }
+        if key.contains("resume ce qu on vient de dire") {
+            let turns = ConversationContext.shared.turns.suffix(4).map(\.content)
+            speakResponse(turns.isEmpty ? "Aucun échange récent à résumer." : turns.joined(separator: " "))
+            return true
+        }
+        if key.contains("raisonnement est il discutable") {
+            speakResponse("Je peux séparer faits et hypothèses. Sans source, je ne démonte pas un raisonnement inventé.")
+            return true
+        }
+        if key.contains("qu avons nous oublie") {
+            speakResponse(EdithCatalog.shared.forgotten())
+            return true
+        }
+        if key.contains("quels engagements") {
+            speakResponse(promisesSpoken())
+            return true
+        }
+        if key.contains("quel est ce morceau") || key.contains("retrouve ce titre") {
+            speakResponse(EdithCatalog.shared.musicHonest())
+            return true
+        }
+        if key.contains("ambiance qui va") || key.contains("musique pour ce paysage") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            let labels = await EdithDesk.categories(image)
+            speakResponse(labels.isEmpty ? "Aucune ambiance déduite." : "Ambiance possible d’après \(labels). Aucune lecture Spotify n’est lancée.")
+            return true
+        }
+        if key.contains("bip de ma machine") || key.contains("ce bruit revient") || key.contains("note sonore") {
+            speakResponse(EdithCatalog.shared.soundHonest("Ce son"))
+            return true
+        }
+        if key.contains("quelle langue est parlee") {
+            speakResponse(EdithCatalog.shared.languageSpoken(EdithDesk.shared.lastRead))
+            return true
+        }
+        if key.contains("point pour nous") || key.contains("point pour eux") || key.contains("score de petanque") {
+            speakResponse(EdithCatalog.shared.score(key))
+            return true
+        }
+        if key.contains("analyse cet echiquier") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            let facts = await EdithQuality.facts(image)
+            speakResponse(EdithCatalog.chess(facts.text, labels: facts.labels))
+            return true
+        }
+        if key.contains("quelle tenue") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            speakResponse(EdithCatalog.shared.outfit(labels: await EdithDesk.categories(image)))
+            return true
+        }
+        if key.contains("fais ma valise") {
+            speakResponse(EdithCatalog.shared.suitcase(days: 4))
+            return true
+        }
+        if key.contains("quelle police") {
+            speakResponse("Au mieux une famille approximative d’après la forme des lettres. Ce n’est pas une identification de police.")
+            return true
+        }
+        if key.contains("planche d inspiration") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            speakResponse(EdithCatalog.shared.inspiration(from: image))
+            return true
+        }
+        if key.contains("ecris un prompt") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            let facts = await EdithQuality.facts(image)
+            speakResponse(EdithCatalog.shared.visualPrompt(labels: facts.labels, text: facts.text))
+            return true
+        }
+        if key.contains("raconte une histoire") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            let facts = await EdithQuality.facts(image)
+            speakResponse(EdithCatalog.shared.story(labels: facts.labels, text: facts.text))
+            return true
+        }
+        if key.contains("je me suis gare") || key.contains("gare ici") {
+            speakResponse(await EdithLife.shared.rememberParking())
+            return true
+        }
+        if key.contains("ou ai je gare") || key.contains("ramene moi a la voiture") || key.contains("gare la tesla") {
+            speakResponse(EdithLife.shared.whereParked())
+            return true
+        }
+        if key.contains("challenge cette proposition") {
+            speakResponse(EdithCatalog.shared.challenge(EdithDesk.shared.lastRead.isEmpty ? rapportEdith : EdithDesk.shared.lastRead))
+            return true
+        }
+        if key.contains("prepare mon intervention") {
+            speakResponse(EdithCatalog.shared.interventionPrep())
+            return true
+        }
+        if key.contains("reconstitue ma journee") {
+            speakResponse(EdithLife.shared.reconstructDay())
+            return true
+        }
+        if key.contains("exporte l inventaire") || key.contains("csv de l inventaire") {
+            speakResponse(EdithLife.shared.inventoryCSV())
+            return true
+        }
+        if key.contains("invite un collegue") || key.contains("fige la vue pour") || key.contains("diffuse vers") {
+            speakResponse("L’assistance distante privée n’est pas configurée. Aucun flux n’est ouvert.")
+            return true
+        }
+        if key.contains("ouvre mon dossier") && key.contains("pc") {
+            speakResponse("L’agent Windows n’est pas opérationnel. Aucun dossier n’est ouvert.")
+            return true
+        }
+        if key.contains("prends une vue a chaque etape") {
+            speakResponse("La capture par étape n’est armée que pendant une inspection déjà commencée. Je ne photographie pas toute seule.")
+            return true
+        }
+        if key.contains("lis mes statistiques") {
+            speakResponse("Les statistiques sportives tierces ne sont pas lues. L’allure locale reste disponible si tu la demandes.")
+            return true
+        }
+        return false
+    }
+
+    private func visualBlocked(_ key: String) -> Bool {
+        ["regarde", "lis", "photo", "album", "frigo", "billet", "qr", "scan", "palette", "film"].contains { key.contains($0) }
+    }
+
+    private func makeLocalFilm() async -> Bool {
+        var frames = EdithLife.shared.pendingAlbum
+        if frames.count < 2 {
+            frames = EdithLife.shared.albumFrames.sorted { $0.2 > $1.2 }.prefix(5).map(\.1)
+        }
+        if frames.count < 2 {
+            frames = Array(EdithMemory.shared.sightings.compactMap(\.jpeg).prefix(5))
+        }
+        guard frames.count >= 2 else {
+            speakResponse("Il faut au moins deux photos locales. Je n’invente pas les instants manquants.")
+            return true
+        }
+        guard let url = await EdithFilm.make(from: frames) else {
+            speakResponse("Le film n’a pas pu être monté. Les photos restent locales.")
+            return true
+        }
+        EdithLife.shared.filmURL = url
+        speakResponse("Film local prêt, \(frames.count) photo(s), sans musique ajoutée et sans publication.")
+        return true
+    }
+}
