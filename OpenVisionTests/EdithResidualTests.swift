@@ -102,6 +102,36 @@ final class EdithResidualTests: XCTestCase {
         XCTAssertFalse(OpenVisionApp.openLocalTab(URL(string: "openvision://meta-callback")!))
     }
 
+    func testEachRegistryExampleSurvivesApostropheAndNegationStaysLocal() {
+        for action in EdithRegistry.actions {
+            let example = action.examples[0]
+            let prepared = EdithPhrase.prepare(example.replacingOccurrences(of: "'", with: "’"))
+            XCTAssertFalse(prepared.key.isEmpty, action.id)
+            XCTAssertFalse(EdithPhrase.prepare("Ne " + example).key.isEmpty, action.id)
+        }
+        XCTAssertTrue(EdithPhrase.prepare("Ne démarre pas la recharge").negated)
+        XCTAssertTrue(EdithPhrase.prepare("J’ai dit non").negated)
+        let previous = EdithPlugins.shared.enabled("local.scan")
+        EdithPlugins.shared.set("local.scan", false)
+        XCTAssertFalse(EdithRegistry.available().contains { $0.id == "scan.start" })
+        EdithPlugins.shared.set("local.scan", previous)
+    }
+
+    func testYesterdayCompareDoesNotInventProof() {
+        let missing = EdithLife.shared.compareYesterday(current: "lampe de bureau bleue")
+        XCTAssertTrue(missing.contains("invente") || missing.contains("Aucune"))
+    }
+
+    func testSyntheticHTTPStatusesForRelayContract() {
+        for code in [400, 401, 403, 404, 409, 413, 415, 429, 502, 503] {
+            XCTAssertTrue(EdithRelay.spokenHTTP(code).contains("\(code)") || code == 502 || code == 503)
+        }
+        XCTAssertEqual(EdithEndpoint.allCases.count, 11)
+        XCTAssertEqual(EdithEndpoint.spoken("exporte ma memoire"), .export)
+        XCTAssertEqual(EdithEndpoint.spoken("montre mes suggestions"), .suggestions)
+        XCTAssertEqual(EdithEndpoint.spoken("affiche les connecteurs"), .connectors)
+    }
+
     func testLifecycleSpokenDoesNotInventCaseOrForcedStop() {
         let spoken = EdithHardware.spokenLifecycle()
         XCTAssertTrue(spoken.contains("micro"))
