@@ -162,9 +162,13 @@ extension VoiceAgentViewModel {
             speakResponse(EdithCatalog.shared.quizTomorrow(EdithDesk.shared.lastRead.isEmpty ? original : EdithDesk.shared.lastRead))
             return true
         }
-        if key.contains("menu pour cinq") {
-            let hits = DocumentStore.shared.search("menu recette", k: 5)
-            speakResponse(hits.isEmpty ? "Aucune recette locale pour cinq jours. Je n’invente pas un menu." : "Pistes locales : " + hits.map(\.documentTitle).joined(separator: ", "))
+        if key.contains("menu pour") {
+            guard let days = EdithLife.minutes(in: key) ?? (key.contains("cinq") ? 5 : nil) else {
+                speakResponse("Pour combien de jours ? Je n’invente pas le menu.")
+                return true
+            }
+            let hits = DocumentStore.shared.search("menu recette", k: days)
+            speakResponse(hits.isEmpty ? "Aucune recette locale pour \(days) jours. Je n’invente pas un menu." : "Pistes locales pour \(days) jours : " + hits.map(\.documentTitle).joined(separator: ", "))
             return true
         }
         if key.contains("approche de sa date") || key.contains("date limite") && key.contains("frigo") {

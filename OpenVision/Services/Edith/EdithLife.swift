@@ -309,7 +309,7 @@ final class EdithLife: ObservableObject {
         if let match = key.range(of: #"\d+"#, options: .regularExpression), let value = Int(key[match]), (1...180).contains(value) {
             return value
         }
-        let words = [("cent vingt", 120), ("quatre vingt dix", 90), ("quatre-vingt-dix", 90), ("cinquante cinq", 55), ("cinquante-cinq", 55), ("quarante", 40), ("soixante", 60), ("trente", 30), ("quinze", 15), ("douze", 12), ("vingt", 20), ("dix", 10), ("neuf", 9), ("huit", 8), ("sept", 7), ("six", 6), ("cinq", 5)]
+        let words = [("cent vingt", 120), ("quatre vingt dix", 90), ("quatre-vingt-dix", 90), ("cinquante cinq", 55), ("cinquante-cinq", 55), ("quarante", 40), ("soixante", 60), ("trente", 30), ("quinze", 15), ("douze", 12), ("vingt", 20), ("dix", 10), ("neuf", 9), ("huit", 8), ("sept", 7), ("six", 6), ("cinq", 5), ("quatre", 4), ("trois", 3), ("deux", 2)]
         return words.first(where: { key.contains($0.0) })?.1
     }
 

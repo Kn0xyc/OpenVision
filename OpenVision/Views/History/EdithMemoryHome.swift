@@ -5,12 +5,22 @@ struct EdithMemoryHome: View {
     @ObservedObject private var memory = EdithMemory.shared
     @State private var query = ""
     @State private var pane = 0
+    @State private var recentOnly = false
+    @State private var photoOnly = false
+    @State private var placeFilter = ""
+
+    private var places: [String] {
+        Array(Set(memory.sightings.map(\.place).filter { !$0.isEmpty })).sorted()
+    }
 
     private var filtered: [EdithSighting] {
         let needle = EdithDesk.normalize(query)
-        let items = memory.sightings.sorted { $0.date > $1.date }
-        guard !needle.isEmpty else { return items }
-        return items.filter { sighting in
+        let cutoff = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date.distantPast
+        return memory.sightings.sorted { $0.date > $1.date }.filter { sighting in
+            if recentOnly && sighting.date < cutoff { return false }
+            if photoOnly && sighting.jpeg == nil { return false }
+            if !placeFilter.isEmpty && sighting.place != placeFilter { return false }
+            guard !needle.isEmpty else { return true }
             let blob = EdithDesk.normalize((sighting.objects + [sighting.text, sighting.place]).joined(separator: " "))
             return needle.split(separator: " ").allSatisfy { blob.contains($0) }
         }
@@ -27,6 +37,16 @@ struct EdithMemoryHome: View {
             if pane == 0 {
                 NavigationStack {
                     List {
+                        Section("Filtres") {
+                            Toggle("Sept derniers jours", isOn: $recentOnly)
+                            Toggle("Avec photo seulement", isOn: $photoOnly)
+                            Picker("Lieu", selection: $placeFilter) {
+                                Text("Tous les lieux").tag("")
+                                ForEach(places, id: \.self) { place in
+                                    Text(place).tag(place)
+                                }
+                            }
+                        }
                         Section("Souvenirs visuels") {
                         if filtered.isEmpty {
                             Text(query.isEmpty ? "Aucun souvenir visuel conservé." : "Aucun souvenir ne correspond.")

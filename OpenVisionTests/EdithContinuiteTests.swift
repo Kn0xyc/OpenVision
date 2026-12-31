@@ -496,6 +496,12 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertTrue(EdithField.crossCheck(product: "Produit possible : Lait entier", front: "Lait entier bio").contains("recoupe"))
     }
 
+    func testMenuDaysReadSpokenCount() {
+        XCTAssertEqual(EdithLife.minutes(in: "fais un menu pour trois jours"), 3)
+        XCTAssertEqual(EdithLife.minutes(in: "fais un menu pour cinq jours"), 5)
+        XCTAssertNil(EdithLife.minutes(in: "fais un menu"))
+    }
+
     func testFindDocumentAndNamedWeekdayStayLocal() {
         let missing = EdithMemory.shared.findDocument("facture introuvable \(UUID().uuidString)")
         XCTAssertTrue(missing.contains("Aucun document") || missing.contains("n’invente") || missing.contains("n'invente"))
