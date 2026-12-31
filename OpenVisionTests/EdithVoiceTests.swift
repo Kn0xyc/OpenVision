@@ -140,6 +140,17 @@ final class EdithVoiceTests: XCTestCase {
         XCTAssertEqual(EdithRegistry.action(for: "guide moi pour lire cet ecran")?.id, "assist.guide")
         XCTAssertEqual(EdithRegistry.action(for: "quels plugins fonctionnent sans connexion")?.id, "help.offline")
         XCTAssertTrue(EdithQuality.framingAdvice(EdithQuality.assess(sampleJPEG(color: .white, label: "BORD"))).count > 8)
+        XCTAssertTrue(EdithLife.banknote("Billet 20 EURO").contains("20"))
+        XCTAssertTrue(EdithLife.banknote("rien").contains("authentic"))
+        XCTAssertEqual(EdithLife.ingredients(from: "lait tomate", labels: ""), ["lait", "tomate"])
+        XCTAssertEqual(EdithRegistry.action(for: "regarde moi ca")?.id, "life.look")
+        XCTAssertEqual(EdithRegistry.action(for: "dis moi ou mene ce qr")?.id, "life.qr")
+        let scan = EdithScan.shared
+        _ = scan.start()
+        scan.pages = ["A", "B", "C"]
+        XCTAssertTrue(scan.reorder(from: 2, to: 0).contains("position 1"))
+        XCTAssertEqual(scan.pages.first, "C")
+        _ = scan.cancel()
     }
 
     func testWeatherKeepsPlaceValue() {

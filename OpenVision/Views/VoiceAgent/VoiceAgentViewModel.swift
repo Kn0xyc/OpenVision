@@ -2825,7 +2825,8 @@ final class VoiceAgentViewModel: ObservableObject {
     func speakResponse(_ text: String) {
         guard !text.isEmpty else { return }
         lastSpeech = text
-        recordAssistantReply(text)
+        if !EdithLife.prive { recordAssistantReply(text) }
+        let spoken = (EdithLife.discret || EdithLife.brief) ? EdithLife.shorten(text) : text
         // Perceived latency ends here: the gap between this and speechEnd is the wearer's wait.
         // (An approximation — synthesis still has to start — but it is the moment we hand off,
         // and the difference between Kokoro and Apple TTS shows up in `ttsLeadIn`.)
@@ -2835,9 +2836,9 @@ final class VoiceAgentViewModel: ObservableObject {
         MetricsCollector.shared.markTTSRequested()
         // A neural voice (Kokoro on-device; Grok, OpenAI cloud) when selected + ready; otherwise Apple's.
         if let neuralTTS {
-            Task { await neuralTTS.speak(text) }
+            Task { await neuralTTS.speak(spoken) }
         } else {
-            ttsService.speak(text)
+            ttsService.speak(spoken)
         }
     }
 
@@ -3114,10 +3115,16 @@ extension VoiceAgentViewModel {
             return true
         }
         switch phrase {
-        case "ouvre le rapport", "lis le rapport", "continue le rapport", "repete le resume":
+        case "ouvre le rapport", "lis le rapport", "continue le rapport", "repete le resume", "lis la suite", "detaille":
             guard !rapportEdith.isEmpty else { speakResponse("Aucun rapport disponible."); return true }
             if phrase == "ouvre le rapport" { afficherRapport = true; speakResponse("Rapport ouvert.") }
             else if phrase == "repete le resume" { speakResponse(String(rapportEdith.prefix(400))) }
+            else if phrase == "detaille" {
+                let previous = EdithLife.discret
+                EdithLife.discret = false
+                speakResponse(String(rapportEdith.prefix(700)))
+                EdithLife.discret = previous
+            }
             else {
                 if phrase == "lis le rapport" { readingOffset = 0 }
                 let rest = rapportEdith.dropFirst(readingOffset)
@@ -3508,6 +3515,12 @@ extension VoiceAgentViewModel {
         }
         if key == "annule le scan" { speakResponse(scan.cancel()); return true }
         if key == "retire la derniere page" { speakResponse(scan.dropLast()); return true }
+        if key.hasPrefix("mets la page ") || key.hasPrefix("deplace la page ") {
+            let numbers = key.split(separator: " ").compactMap { EdithGuide.pageNumber(String($0)) }
+            guard numbers.count >= 2 else { speakResponse("Précise la page à déplacer et sa nouvelle place."); return true }
+            speakResponse(scan.reorder(from: numbers[0] - 1, to: numbers[1] - 1))
+            return true
+        }
         if ["remplace la page", "remplace la derniere page", "reprends la page"].contains(key) || key.hasPrefix("remplace la page ") {
             if key.hasPrefix("remplace la page "), let number = EdithGuide.pageNumber(String(key.split(separator: " ").last ?? "")), scan.pages.indices.contains(number - 1) {
                 scan.cursor = number - 1

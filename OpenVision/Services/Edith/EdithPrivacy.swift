@@ -13,8 +13,13 @@ enum EdithPrivacy {
     static func blocked() -> Bool { offline }
 
     static func status() -> String {
-        offline
+        var parts: [String] = []
+        parts.append(offline
             ? "Mode sans réseau actif. Dictée, OCR, aide et fonctions locales restent disponibles. Aucun repli distant."
-            : "Mode sans réseau inactif. Les services distants restent soumis à leurs consentements."
+            : "Mode sans réseau inactif. Les services distants restent soumis à leurs consentements.")
+        if EdithLife.discret { parts.append("Mode discret actif.") }
+        if EdithLife.prive { parts.append("Mode privé actif. Les souvenirs facultatifs ne sont pas écrits.") }
+        if EdithLife.brief { parts.append("Réponses brèves par défaut.") }
+        return parts.joined(separator: " ")
     }
 }

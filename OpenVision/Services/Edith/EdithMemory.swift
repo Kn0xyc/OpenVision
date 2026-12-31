@@ -73,6 +73,7 @@ final class EdithMemory: ObservableObject {
     var photoReminders: [EdithPhotoReminder] { archive.photoReminders }
 
     func rememberSighting(place: String, objects: [String], text: String, jpeg: Data?) throws {
+        if EdithLife.prive { throw CocoaError(.fileWriteNoPermission) }
         var next = archive
         guard next.sightings.count < 80 else { throw CocoaError(.fileWriteOutOfSpace) }
         next.sightings.insert(EdithSighting(place: place, objects: objects, text: text, jpeg: jpeg), at: 0)

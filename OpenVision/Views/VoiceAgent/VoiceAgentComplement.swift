@@ -41,6 +41,7 @@ extension VoiceAgentViewModel {
                 return true
             }
         }
+        if await handleLife(key, original: original) { return true }
         if await handleTalk(key, original: original) { return true }
         if await handleMemory(key, original: original) { return true }
         if await handleInspectPlus(key, original: original) { return true }
@@ -180,7 +181,7 @@ extension VoiceAgentViewModel {
                     ? "Vue enregistrée, mais aucun objet nommé automatiquement. Photo et date conservées."
                     : "Inventaire local. " + listed.joined(separator: ", ") + ". Photo et date conservées sur l’iPhone.")
             } catch {
-                speakResponse("Inventaire non enregistré. Vérifie le stockage.")
+                speakResponse(EdithLife.prive ? "Mode privé. L’inventaire n’est pas conservé." : "Inventaire non enregistré. Vérifie le stockage.")
             }
             return true
         }
@@ -423,6 +424,14 @@ extension VoiceAgentViewModel {
                 return true
             }
         }
+        if key.contains("compare") && (key.contains("hier") || key.contains("celui d hier") || key.contains("a celui d hier")) {
+            speakResponse(EdithLife.shared.compareYesterday(current: EdithLife.shared.kept?.text ?? EdithDesk.shared.lastRead))
+            return true
+        }
+        if key.contains("compare") && key.contains("hier") {
+            speakResponse(EdithLife.shared.compareYesterday(current: EdithLife.shared.kept?.text ?? EdithDesk.shared.lastRead))
+            return true
+        }
         if key.contains("compare cette baie") {
             let previous = EdithMemory.shared.sightings.first { Calendar.current.component(.weekday, from: $0.date) == 2 }
             let current = EdithDesk.shared.lastRead
@@ -435,6 +444,184 @@ extension VoiceAgentViewModel {
             return true
         }
         return false
+    }
+
+    private func handleLife(_ key: String, original: String) async -> Bool {
+        if ["passe en mode discret", "mode discret"].contains(key) {
+            EdithLife.discret = true
+            speakResponse("Mode discret. Les réponses sont plus courtes. Dis « Détaille » pour le texte complet.")
+            return true
+        }
+        if ["quitte le mode discret", "arrete le mode discret"].contains(key) {
+            EdithLife.discret = false
+            speakResponse("Mode discret quitté.")
+            return true
+        }
+        if ["desormais reponds moi brievement", "reponds moi brievement"].contains(key) {
+            EdithLife.brief = true
+            speakResponse("Réponses brèves enregistrées. Dis « Désormais réponds-moi normalement » pour revenir.")
+            return true
+        }
+        if ["desormais reponds moi normalement", "reponds moi normalement"].contains(key) {
+            EdithLife.brief = false
+            speakResponse("Longueur de réponse rétablie.")
+            return true
+        }
+        if ["passe en mode prive", "mode prive"].contains(key) {
+            EdithLife.prive = true
+            speakResponse("Mode privé. Les souvenirs facultatifs et l’historique de session ne sont plus écrits.")
+            return true
+        }
+        if ["quitte le mode prive", "arrete le mode prive"].contains(key) {
+            EdithLife.prive = false
+            speakResponse("Mode privé quitté.")
+            return true
+        }
+        if ["oublie cette conversation", "oublie la conversation"].contains(key) {
+            ConversationContext.shared.clear()
+            EdithLife.shared.resetScene()
+            speakResponse("Conversation en cours oubliée. Les archives déjà enregistrées restent, sauf si tu les effaces à part.")
+            return true
+        }
+        if ["regarde moi ca", "regarde moi ca tu en penses quoi", "tu en penses quoi"].contains(key) || key.hasPrefix("regarde moi") {
+            guard let image = await detailedFrame() else { speakResponse("Aucune vue."); return true }
+            EdithLife.shared.sourceJPEG = image
+            EdithLife.shared.regions = await EdithLife.split(image)
+            EdithLife.shared.selected = 0
+            speakResponse("Vue locale. " + EdithLife.shared.spokenRegions() + " Dis « Celui de droite » ou « Le deuxième ».")
+            return true
+        }
+        if ["celui de droite", "celui de gauche", "le deuxieme", "le premier", "et celui de droite"].contains(key) {
+            guard let region = EdithLife.shared.select(key) else { return false }
+            let detail = region.text.isEmpty ? region.labels : String(region.text.prefix(160))
+            speakResponse("Région \(region.index), \(region.side). \(detail.isEmpty ? "Aucun nom certain." : detail)")
+            return true
+        }
+        if key.contains("garde seulement") {
+            _ = EdithLife.shared.select(key)
+            speakResponse(EdithLife.shared.keepSelected())
+            return true
+        }
+        if ["ou l as tu vu", "ou l as tu vue"].contains(key) {
+            let query = EdithLife.shared.kept?.labels ?? EdithLife.shared.kept?.text ?? ""
+            speakResponse(query.isEmpty ? "Aucune région gardée." : EdithMemory.shared.lastAppearance(query))
+            return true
+        }
+        if ["dis moi ou mene ce qr", "ou mene ce qr"].contains(key) {
+            guard let image = await detailedFrame() else { speakResponse("Aucune vue."); return true }
+            let codes = await EdithField.codesOnly(image)
+            speakResponse(codes.isEmpty ? "Aucun QR lisible. Aucune adresse n’a été ouverte." : codes.map(EdithField.describeCode).joined(separator: " "))
+            return true
+        }
+        if ["quel billet est ce", "quel billet est-ce"].contains(key) {
+            guard let image = await detailedFrame() else { speakResponse("Aucune vue."); return true }
+            speakResponse(EdithLife.banknote(await EdithField.screenText(image)))
+            return true
+        }
+        if key.contains("dans le frigo") || key.contains("que preparer") || key.contains("propose un diner") {
+            guard let image = await detailedFrame() else { speakResponse("Aucune vue."); return true }
+            let facts = await EdithQuality.facts(image)
+            speakResponse(EdithLife.shared.dinnerSuggestion(ingredients: EdithLife.ingredients(from: facts.text, labels: facts.labels)))
+            return true
+        }
+        if key.contains("sans four") {
+            EdithLife.shared.noOven = true
+            speakResponse("Contrainte notée : sans four. Redis la demande de dîner.")
+            return true
+        }
+        if key.contains("garde les meilleurs moments") || key.contains("quinze minutes") && key.contains("moments") {
+            EdithLife.shared.albumActive = true
+            EdithLife.shared.albumPaused = false
+            EdithLife.shared.albumUntil = Date().addingTimeInterval(15 * 60)
+            EdithLife.shared.albumFrames = []
+            startAlbumCapture()
+            speakResponse("Session album de quinze minutes. Les capteurs visuels suivent le flux des lunettes. Dis « Pause », « Reprends » ou « Termine et propose un album ».")
+            return true
+        }
+        if key == "pause", EdithLife.shared.albumActive {
+            EdithLife.shared.albumPaused = true
+            speakResponse("Album en pause.")
+            return true
+        }
+        if key == "reprends", EdithLife.shared.albumActive {
+            EdithLife.shared.albumPaused = false
+            speakResponse("Album repris.")
+            return true
+        }
+        if key.contains("propose un album") || key.contains("termine et propose") {
+            if EdithLife.shared.albumFrames.isEmpty {
+                let photos = await EdithLife.recentPhotos()
+                for jpeg in photos {
+                    EdithLife.shared.albumFrames.append((Date(), jpeg, EdithQuality.assess(jpeg).sharpness))
+                }
+            }
+            speakResponse(EdithLife.shared.proposeAlbum())
+            return true
+        }
+        if key.contains("retire la troisieme") {
+            speakResponse(EdithLife.shared.dropAlbumItem(2))
+            return true
+        }
+        if ["garde cet album", "fais un petit film"].contains(key) {
+            if key.contains("film") {
+                speakResponse(EdithLife.shared.keepAlbum() + " Le film n’est pas monté automatiquement. Les photos restent locales.")
+            } else {
+                speakResponse(EdithLife.shared.keepAlbum())
+            }
+            return true
+        }
+        if key.contains("quarante minutes") || key.contains("surprends moi") || key.contains("organise une balade") {
+            speakResponse(await EdithLife.shared.walkIdeas(minutes: key.contains("trente") ? 30 : 40))
+            return true
+        }
+        if key.contains("retiens ce restaurant") {
+            speakResponse(EdithLife.shared.rememberPlace(""))
+            return true
+        }
+        if ["relis les points urgents"].contains(key) {
+            let lines = rapportEdith.components(separatedBy: .newlines).filter {
+                let folded = EdithDesk.normalize($0)
+                return folded.contains("urgent") || folded.contains("erreur") || folded.contains("attention")
+            }
+            speakResponse(lines.isEmpty ? "Aucun point urgent explicite dans le rapport." : lines.prefix(4).joined(separator: " "))
+            return true
+        }
+        if ["retire la derniere photo"].contains(key) {
+            guard !lastFacts.isEmpty else { speakResponse("Aucune photo de rapport à retirer."); return true }
+            lastFacts.removeLast()
+            if !reportImages.isEmpty { reportImages.removeLast() }
+            speakResponse("Dernière photo du rapport retirée. Il reste \(lastFacts.count) vue(s).")
+            return true
+        }
+        if ["classe le rapport", "classe ce rapport"].contains(key) {
+            guard !rapportEdith.isEmpty else { speakResponse("Aucun rapport à classer."); return true }
+            if EdithLife.prive { speakResponse("Mode privé. Le rapport n’est pas classé."); return true }
+            do {
+                try EdithDesk.shared.remember(String(rapportEdith.prefix(400)))
+                speakResponse("Rapport classé localement. Aucun envoi.")
+            } catch {
+                speakResponse("Classement impossible.")
+            }
+            return true
+        }
+        return false
+    }
+
+    private func startAlbumCapture() {
+        let task = Task { [weak self] in
+            while let self, !Task.isCancelled, EdithLife.shared.albumActive {
+                if let until = EdithLife.shared.albumUntil, Date() > until {
+                    EdithLife.shared.albumActive = false
+                    self.speakResponse("Les quinze minutes sont écoulées. Dis « Termine et propose un album ».")
+                    return
+                }
+                if !EdithLife.shared.albumPaused, let frame = await self.detailedFrame() {
+                    EdithLife.shared.noteAlbumFrame(frame)
+                }
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+            }
+        }
+        complementTasks.append(task)
     }
 
     private func handleDaily(_ key: String, original: String) async -> Bool {

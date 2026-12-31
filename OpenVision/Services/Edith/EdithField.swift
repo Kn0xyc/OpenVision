@@ -45,6 +45,20 @@ final class EdithScan {
         return "\(pages.count) page conservée."
     }
 
+    func reorder(from: Int, to: Int) -> String {
+        guard pages.indices.contains(from), pages.indices.contains(to) else {
+            return "Numéro de page introuvable. Le scan n’a pas été réordonné."
+        }
+        let page = pages.remove(at: from)
+        pages.insert(page, at: to)
+        if images.indices.contains(from) {
+            let image = images.remove(at: from)
+            images.insert(image, at: min(to, images.count))
+        }
+        cursor = to
+        return "Page \(from + 1) déplacée en position \(to + 1). " + String(pages[to].prefix(180))
+    }
+
     func move(_ delta: Int) -> String {
         guard active || !pages.isEmpty else { return "Aucun scan disponible." }
         guard !pages.isEmpty else { return "Ajoute une page d’abord." }
