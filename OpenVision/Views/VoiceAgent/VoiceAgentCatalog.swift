@@ -387,7 +387,7 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("ouvre mon dossier") && key.contains("pc") {
-            speakResponse("L’agent Windows n’est pas opérationnel. Aucun dossier n’est ouvert.")
+            speakResponse(EdithDesktop.contract() + " " + EdithDesktop.simulate(action: "ouvrir un dossier", folder: "interdit", allowedFolder: "reunion"))
             return true
         }
         if key.contains("prends une vue a chaque etape") {

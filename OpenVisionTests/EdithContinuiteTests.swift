@@ -303,4 +303,14 @@ final class EdithContinuiteTests: XCTestCase {
         let network = EdithReport.local(objective: "rapport sur cette baie", facts: [], includePhotos: false)
         XCTAssertTrue(network.contains("Aucune vue") || network.contains("réseau") || network.contains("reseau"))
     }
+
+    func testDesktopContractRefusesForeignFolder() {
+        XCTAssertTrue(EdithDesktop.contract().contains("non opérationnel") || EdithDesktop.contract().contains("non operationnel"))
+        let denied = EdithDesktop.simulate(action: "ouvrir un dossier", folder: "secret", allowedFolder: "reunion")
+        XCTAssertTrue(denied.contains("refusé") || denied.contains("refuse"))
+        let allowed = EdithDesktop.simulate(action: "ouvrir un dossier", folder: "reunion", allowedFolder: "reunion")
+        XCTAssertTrue(allowed.contains("rien n’est ouvert") || allowed.contains("rien n'est ouvert"))
+        let shell = EdithDesktop.simulate(action: "lance un shell", folder: "reunion", allowedFolder: "reunion")
+        XCTAssertTrue(shell.contains("hors contrat"))
+    }
 }
