@@ -39,12 +39,20 @@ enum EdithQuality {
         if report.cutRight { sides.append("le bord droit") }
         if report.cutTop { sides.append("le haut") }
         if report.cutBottom { sides.append("le bas") }
+        if report.cutRight { sides.append("Décale-toi légèrement à droite.") }
+        if report.cutLeft { sides.append("Décale-toi légèrement à gauche.") }
+        if report.brightness > 230 || (report.contrast < 18 && report.brightness > 180) {
+            sides.append("Incline la tête pour éviter le reflet.")
+        }
+        if report.textHeight > 0 && report.textHeight < 0.012 {
+            sides.append("Approche-toi de l’étiquette.")
+        }
         if sides.isEmpty {
             return report.usable
                 ? "Cadrage suffisant. Tu peux demander la capture."
                 : report.advice
         }
-        return "Avant capture, recadre " + sides.joined(separator: " et ") + ". " + report.advice
+        return "Avant capture. " + sides.joined(separator: " ") + " " + report.advice
     }
 
     static func assess(_ data: Data) -> Report {

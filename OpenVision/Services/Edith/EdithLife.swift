@@ -41,6 +41,7 @@ final class EdithLife: ObservableObject {
     var albumSessionID = UUID()
     var savedAlbumHashes: Set<String> = []
     var albumMisses = 0
+    var borrowedPhotos: [Data] = []
     var csvURL = URL.applicationSupportDirectory.appendingPathComponent("edith-v3/inventaire.csv")
     var usedHalfFallback = false
 
@@ -134,6 +135,10 @@ final class EdithLife: ObservableObject {
         }
         else if key.contains("deuxieme") || key.contains("second") { selected = min(1, regions.count - 1) }
         else if key.contains("premier") { selected = 0 }
+        else if key.contains("autre") {
+            guard regions.count == 2 else { return nil }
+            selected = selected == 0 ? 1 : 0
+        }
         else { return nil }
         return regions.indices.contains(selected) ? regions[selected] : nil
     }
@@ -285,6 +290,7 @@ final class EdithLife: ObservableObject {
         albumUntil = Date().addingTimeInterval(TimeInterval(max(1, minutes) * 60))
         albumFrames = []
         pendingAlbum = []
+        borrowedPhotos = []
         albumMisses = 0
         albumSessionID = UUID()
         savedAlbumHashes = []
@@ -298,7 +304,16 @@ final class EdithLife: ObservableObject {
         if clearFrames {
             albumFrames = []
             pendingAlbum = []
+            borrowedPhotos = []
         }
+    }
+
+    static func albumScore(_ jpeg: Data) -> Int {
+        let report = EdithQuality.assess(jpeg)
+        var score = report.sharpness + min(report.contrast, 30)
+        if report.usable { score += 40 }
+        if report.brightness < 32 || report.brightness > 230 { score -= 25 }
+        return score
     }
 
     static func jpegHash(_ data: Data) -> String {
@@ -311,6 +326,27 @@ final class EdithLife: ObservableObject {
         }
         let words = [("cent vingt", 120), ("quatre vingt dix", 90), ("quatre-vingt-dix", 90), ("cinquante cinq", 55), ("cinquante-cinq", 55), ("quarante", 40), ("soixante", 60), ("trente", 30), ("quinze", 15), ("douze", 12), ("vingt", 20), ("dix", 10), ("neuf", 9), ("huit", 8), ("sept", 7), ("six", 6), ("cinq", 5), ("quatre", 4), ("trois", 3), ("deux", 2)]
         return words.first(where: { key.contains($0.0) })?.1
+    }
+
+    static func peopleCount(in key: String) -> Int? {
+        var digits: [Int] = []
+        var current = ""
+        for character in key {
+            if character.isNumber { current.append(character) }
+            else if !current.isEmpty {
+                if let value = Int(current), (1...12).contains(value) { digits.append(value) }
+                current = ""
+            }
+        }
+        if let value = Int(current), (1...12).contains(value) { digits.append(value) }
+        if !digits.isEmpty { return key.contains("passe de") ? digits.last : digits.first }
+        let words = [("douze", 12), ("dix", 10), ("neuf", 9), ("huit", 8), ("sept", 7), ("six", 6), ("cinq", 5), ("quatre", 4), ("trois", 3), ("deux", 2)]
+        let hits = words.compactMap { word, value -> (Int, Int)? in
+            guard let range = key.range(of: word) else { return nil }
+            return (key.distance(from: key.startIndex, to: range.lowerBound), value)
+        }.sorted { $0.0 < $1.0 }
+        if key.contains("passe de") { return hits.last?.1 }
+        return hits.first?.1
     }
 
     static func photoCount(in key: String) -> Int? {
@@ -338,8 +374,7 @@ final class EdithLife: ObservableObject {
         if let until = albumUntil, Date() > until { return }
         let hash = Self.jpegHash(jpeg)
         if albumFrames.contains(where: { Self.jpegHash($0.1) == hash }) { return }
-        let score = EdithQuality.assess(jpeg).sharpness
-        albumFrames.append((Date(), jpeg, score))
+        albumFrames.append((Date(), jpeg, Self.albumScore(jpeg)))
         albumMisses = 0
         if albumFrames.count > 40 { albumFrames.removeFirst(albumFrames.count - 40) }
     }
@@ -361,11 +396,21 @@ final class EdithLife: ObservableObject {
                 ranked.append(jpeg)
                 if ranked.count == count { break }
             }
+        } else if source == "photos" {
+            for jpeg in borrowedPhotos.sorted(by: { Self.albumScore($0) > Self.albumScore($1) }) {
+                let hash = Self.jpegHash(jpeg)
+                guard seen.insert(hash).inserted else { continue }
+                ranked.append(jpeg)
+                if ranked.count == count { break }
+            }
         }
         pendingAlbum = ranked
         if ranked.isEmpty {
             if source == "session" {
                 return "La session n’a capturé aucun instant. Dis « Utilise les souvenirs » ou « Utilise les photos autorisées » si tu veux une autre source. Je ne mélange pas une session vide avec tes souvenirs."
+            }
+            if source == "photos" {
+                return "Aucune photo autorisée dans cette source. La session album n’a pas été mélangée."
             }
             return "Aucun média de cette source. Je n’invente pas les photos manquantes."
         }

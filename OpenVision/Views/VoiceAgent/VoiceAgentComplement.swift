@@ -72,7 +72,7 @@ extension VoiceAgentViewModel {
                 return true
             }
         }
-        if ["guide moi pour lire cet ecran", "guide moi pour lire", "cadre cet ecran"].contains(key) {
+        if ["guide moi pour lire cet ecran", "guide moi pour lire", "cadre cet ecran", "aide moi a cadrer"].contains(key) {
             guard let image = await currentOrShare() else { speakResponse("Aucune vue pour guider le cadrage."); return true }
             let quality = EdithQuality.assess(image)
             speakResponse(EdithQuality.framingAdvice(quality))
@@ -369,7 +369,7 @@ extension VoiceAgentViewModel {
             speakResponse(meetingNotes.markLastMine() + " Aucune personne n’est identifiée automatiquement.")
             return true
         }
-        if key.contains("qu ai je promis") {
+        if key.contains("qu ai je promis") || key.contains("j avais promis") || key.contains("avais promis") {
             speakResponse(promisesSpoken())
             return true
         }
@@ -406,7 +406,7 @@ extension VoiceAgentViewModel {
             speakResponse("Sous-titres : original et traduction s’affichent sur l’iPhone.")
             return true
         }
-        if key.contains("prepare moi pour la reunion") || key.contains("prepare moi pour") {
+        if key.contains("prepare moi pour la reunion") || key.contains("prepare moi pour") || key.contains("prochaine rencontre") || key.contains("prepare ma prochaine") {
             speakResponse(await meetingPrep(original))
             return true
         }
@@ -596,10 +596,14 @@ extension VoiceAgentViewModel {
             speakResponse("Vue locale. " + EdithLife.shared.localOpinion() + " " + EdithLife.shared.spokenRegions() + warn + " Dis « Celui de droite » ou « Le deuxième ».")
             return true
         }
-        if ["celui de droite", "celui de gauche", "le deuxieme", "le premier", "et celui de droite", "et celui de gauche"].contains(key) {
+        if ["celui de droite", "celui de gauche", "le deuxieme", "le premier", "et celui de droite", "et celui de gauche", "refais avec l autre", "l autre"].contains(key) {
             if EdithLife.shared.regions.isEmpty { return false }
             guard let region = EdithLife.shared.select(key) else {
-                speakResponse("Plusieurs régions de ce côté. Dis « Le premier » ou « Le deuxième ». " + EdithLife.shared.spokenRegions())
+                if key.contains("autre") {
+                    speakResponse("Il faut exactement deux régions pour « l’autre ». " + EdithLife.shared.spokenRegions())
+                } else {
+                    speakResponse("Plusieurs régions de ce côté. Dis « Le premier » ou « Le deuxième ». " + EdithLife.shared.spokenRegions())
+                }
                 return true
             }
             let detail = region.text.isEmpty ? region.labels : String(region.text.prefix(160))
@@ -633,7 +637,7 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("dans le frigo") || key.contains("que preparer") || key.contains("propose un diner") {
-            if let count = peopleCount(in: key) { EdithLife.shared.servings = count }
+            if let count = EdithLife.peopleCount(in: key) { EdithLife.shared.servings = count }
             guard let image = await detailedFrame() else { speakResponse("Aucune vue."); return true }
             let facts = await EdithQuality.facts(image)
             let ingredients = EdithLife.ingredients(from: facts.text, labels: facts.labels)
@@ -659,7 +663,7 @@ extension VoiceAgentViewModel {
             return true
         }
         if (key.contains("passe de") && key.contains("personnes")) || key.contains("pour cinq personnes") || (key.contains("pour trois") && key.contains("personne")) {
-            if let count = peopleCount(in: key) { EdithLife.shared.servings = count }
+            if let count = EdithLife.peopleCount(in: key) { EdithLife.shared.servings = count }
             speakResponse(EdithLife.shared.dinnerSuggestion(ingredients: EdithLife.shared.lastIngredients))
             return true
         }
@@ -697,7 +701,16 @@ extension VoiceAgentViewModel {
             speakResponse("Étape \(EdithCatalog.shared.kitchenIndex + 1) sur \(steps.count). \(steps[EdithCatalog.shared.kitchenIndex])")
             return true
         }
-        if key.contains("garde les meilleurs moments") || (key.contains("minutes") && key.contains("moments")) || key.contains("immortalise") {
+        if key.contains("meilleurs moments") {
+            let count = EdithLife.photoCount(in: key) ?? 5
+            if EdithLife.shared.albumFrames.isEmpty {
+                speakResponse("Aucun instant de session à classer. Dis « Immortalise » avec une durée, puis « Garde les meilleurs moments ». Je ne prends pas tes souvenirs à la place.")
+                return true
+            }
+            speakResponse(EdithLife.shared.proposeAlbum(count: count, source: "session"))
+            return true
+        }
+        if (key.contains("minutes") && key.contains("moments")) || key.contains("immortalise") {
             guard let minutes = EdithLife.minutes(in: key) else {
                 speakResponse("Combien de minutes ? Dis par exemple sept minutes ou quinze minutes.")
                 return true
@@ -724,9 +737,9 @@ extension VoiceAgentViewModel {
         }
         if key.contains("utilise les photos autorisees") {
             let photos = await EdithLife.recentPhotos()
-            EdithLife.shared.albumFrames = photos.map { (Date(), $0, EdithQuality.assess($0).sharpness) }
+            EdithLife.shared.borrowedPhotos = photos
             let count = EdithLife.photoCount(in: key) ?? 5
-            speakResponse(photos.isEmpty ? "Photos non autorisées ou absentes. Aucune source n’est inventée." : EdithLife.shared.proposeAlbum(count: count, source: "session"))
+            speakResponse(photos.isEmpty ? "Photos non autorisées ou absentes. Aucune source n’est inventée." : EdithLife.shared.proposeAlbum(count: count, source: "photos"))
             return true
         }
         if key == "pause", EdithLife.shared.albumActive {
@@ -769,7 +782,7 @@ extension VoiceAgentViewModel {
         }
         if key.contains("minutes") && (key.contains("balade") || key.contains("surprends") || key.contains("organise")) || key.contains("surprends moi") || key.contains("organise une balade") {
             guard let minutes = EdithLife.minutes(in: key) else {
-                speakResponse("Combien de minutes as-tu, aller-retour compris ? Dis par exemple 12, 30, 40 ou 55.")
+                speakResponse("Combien de minutes, quel budget et quelle contrainte ? Dis par exemple 40 minutes. Je n’invente ni horaire ni réservation.")
                 return true
             }
             var spoken = await EdithLife.shared.walkIdeas(minutes: minutes, query: EdithLife.walkQuery(in: key))
@@ -983,7 +996,7 @@ extension VoiceAgentViewModel {
             speakResponse("Reprise demandée au lecteur système.")
             return true
         }
-        if key.contains("guide moi a pied") {
+        if key.contains("guide moi a pied") || key.contains("guide moi vers mon rendez") || key.contains("guide moi vers le rendez") {
             speakResponse(routePrep())
             return true
         }
@@ -1358,14 +1371,6 @@ extension VoiceAgentViewModel {
     private func visualBlockedInDrive(_ key: String) -> Bool {
         if ["coupe le micro", "termine la session", "annule", "repete", "silence"].contains(key) { return false }
         return ["regarde", "lis ", "photo", "album", "frigo", "billet", "qr", "scan", "palette", "film", "zoome"].contains { key.contains($0) }
-    }
-
-    private func peopleCount(in key: String) -> Int? {
-        if let match = key.range(of: #"\d+"#, options: .regularExpression), let value = Int(key[match]), (1...12).contains(value) {
-            return value
-        }
-        let words = [("douze", 12), ("dix", 10), ("neuf", 9), ("huit", 8), ("sept", 7), ("six", 6), ("cinq", 5), ("quatre", 4), ("trois", 3), ("deux", 2)]
-        return words.first(where: { key.contains($0.0) })?.1
     }
 
     private func makeFilmFromPending() async -> Bool {

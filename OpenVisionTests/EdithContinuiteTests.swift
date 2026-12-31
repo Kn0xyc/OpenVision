@@ -496,6 +496,47 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertTrue(EdithField.crossCheck(product: "Produit possible : Lait entier", front: "Lait entier bio").contains("recoupe"))
     }
 
+    func testAuthorizedPhotosDoNotReplaceAlbumSession() {
+        let life = EdithLife.shared
+        life.startAlbum(minutes: 7)
+        life.noteAlbumFrame(Data([1, 2, 3, 4]))
+        life.borrowedPhotos = [Data([8, 8, 8])]
+        let spoken = life.proposeAlbum(count: 2, source: "photos")
+        XCTAssertTrue(spoken.contains("Album proposé") || spoken.contains("photo"))
+        XCTAssertEqual(life.albumFrames.count, 1)
+        XCTAssertEqual(life.albumFrames.first?.1, Data([1, 2, 3, 4]))
+        life.stopAlbum(clearFrames: true)
+        XCTAssertTrue(life.borrowedPhotos.isEmpty)
+    }
+
+    func testFitAndPortionsUseSpokenMeasures() {
+        XCTAssertTrue(EdithCatalog.fitCheck(original: "120 40 30").contains("passage"))
+        XCTAssertTrue(EdithCatalog.fitCheck(original: "120 40 30 90").contains("dépasse") || EdithCatalog.fitCheck(original: "120 40 30 90").contains("depasse"))
+        XCTAssertTrue(EdithCatalog.fitCheck(original: "40 30 20 90").contains("tiennent"))
+        XCTAssertTrue(EdithCatalog.compatibility(phrase: "AB12", lastRead: "").contains("deux références") || EdithCatalog.compatibility(phrase: "AB12", lastRead: "").contains("deux references"))
+        XCTAssertTrue(EdithCatalog.compatibility(phrase: "AB12", lastRead: "CD34").contains("diffèrent") || EdithCatalog.compatibility(phrase: "AB12", lastRead: "CD34").contains("different"))
+        XCTAssertTrue(EdithCatalog.kiloCompare("4 euros").contains("kilo"))
+        XCTAssertEqual(EdithLife.peopleCount(in: "passe de deux a cinq personnes"), 5)
+        XCTAssertEqual(EdithLife.peopleCount(in: "passe de 2 a 5 personnes"), 5)
+        XCTAssertEqual(EdithLife.photoCount(in: "garde les cinq meilleurs moments"), 5)
+    }
+
+    func testFramingNamesShiftAndOtherRegionNeedsTwo() {
+        var report = EdithQuality.Report(usable: false, advice: "Texte coupé.", sharpness: 4, brightness: 240, contrast: 10, textHeight: 0.01, cutEdges: true, tilted: false)
+        report.cutRight = true
+        let spoken = EdithQuality.framingAdvice(report)
+        XCTAssertTrue(spoken.contains("droite"))
+        XCTAssertTrue(spoken.contains("reflet") || spoken.contains("Incline"))
+        let life = EdithLife.shared
+        life.regions = [
+            EdithRegion(index: 1, side: "gauche", jpeg: Data([1]), text: "lampe", labels: "lampe"),
+            EdithRegion(index: 2, side: "droite", jpeg: Data([2]), text: "tasse", labels: "tasse")
+        ]
+        life.selected = 0
+        XCTAssertEqual(life.select("refais avec l autre")?.text, "tasse")
+        life.regions = []
+    }
+
     func testBasketDropAndMemoryCorrectionStayLocal() {
         let catalog = EdithCatalog.shared
         let previousBasket = catalog.basket

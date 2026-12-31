@@ -187,7 +187,16 @@ final class EdithCatalog: ObservableObject {
         if numbers.count < 3 {
             return "Il manque des mesures. Donne la longueur, la largeur et la hauteur du colis, puis le passage utile. Je ne déduis pas une cote réelle à partir des pixels."
         }
-        return "Mesures entendues : \(numbers.prefix(6).map(String.init).joined(separator: " × ")). Je ne certifie pas que l’objet rentre sans les cotes réelles du véhicule et du passage."
+        if numbers.count >= 4 {
+            let parcel = Array(numbers.prefix(3))
+            let passage = numbers[3]
+            let longest = parcel.max() ?? 0
+            if longest > passage {
+                return "Le plus grand côté entendu, \(longest), dépasse le passage \(passage). Je ne certifie pas le véhicule. Aucune cote n’est tirée des pixels."
+            }
+            return "Les trois cotes entendues tiennent sous le passage \(passage), sans marge de tolérance. Je ne certifie pas la voiture. Aucune cote n’est tirée des pixels."
+        }
+        return "Mesures entendues : \(numbers.prefix(3).map(String.init).joined(separator: " × ")). Il manque le passage utile. Je ne certifie pas que l’objet rentre."
     }
 
     func yearRecap() -> String {
@@ -524,8 +533,31 @@ final class EdithCatalog: ObservableObject {
 
     func quizTomorrow(_ question: String) -> String {
         if EdithLife.prive { return "Mode privé. Aucune révision n’est planifiée." }
-        try? EdithDesk.shared.remember("Révision demain : \(question)")
-        return "Révision notée pour demain, localement. Aucune notification n’est promise sans autorisation."
+        do {
+            try EdithDesk.shared.remember("Révision demain : \(question)")
+            return "Révision notée pour demain, localement. Aucune notification n’est promise sans autorisation."
+        } catch {
+            return "Révision non enregistrée. Déverrouille l’iPhone."
+        }
+    }
+
+    static func kiloCompare(_ text: String) -> String {
+        let key = EdithDesk.normalize(text)
+        let hasWeight = key.contains("kg") || key.contains("kilo") || key.range(of: #"\d+\s?g\b"#, options: .regularExpression) != nil
+        if !hasWeight { return "Le poids n’est pas lisible. Je ne compare pas au kilo." }
+        return "Poids lu avec le prix. Je ne calcule un prix au kilo que si les deux sont lisibles, et je n’invente pas l’autre produit."
+    }
+
+    static func compatibility(phrase: String, lastRead: String) -> String {
+        let source = (phrase + " " + lastRead).trimmingCharacters(in: .whitespaces)
+        let refs = source.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).filter { $0.count >= 4 && $0.contains(where: \.isNumber) }
+        if refs.count < 2 {
+            return "Il faut deux références. Lis la tienne puis l’autre. Je n’invente pas la compatibilité."
+        }
+        if EdithDesk.normalize(refs[0]) == EdithDesk.normalize(refs[1]) {
+            return "Les deux lectures portent la même référence \(refs[0]). Ce n’est pas une certification."
+        }
+        return "Références lues : \(refs[0]) et \(refs[1]). Elles diffèrent. La compatibilité n’est pas affirmée."
     }
 
     func mealPropose(_ text: String, labels: String) -> String {

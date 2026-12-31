@@ -56,13 +56,14 @@ extension VoiceAgentViewModel {
             speakResponse(EdithCatalog.shared.lastSuggestion.isEmpty ? "Aucune suggestion récente." : "Suggestion fondée sur : \(EdithCatalog.shared.lastSuggestion)")
             return true
         }
-        if key.contains("immortalise") || key.contains("album du week") || (key.contains("minutes") && key.contains("seulement")) {
+        if key.contains("album du week") || (key.contains("minutes") && key.contains("seulement")) {
             guard let minutes = EdithLife.minutes(in: key) else {
                 speakResponse("Combien de minutes ? Dis par exemple dix minutes. Je n’impose pas une durée.")
                 return true
             }
             EdithLife.shared.startAlbum(minutes: minutes)
-            if await detailedFrame() != nil {
+            if let first = await detailedFrame() {
+                EdithLife.shared.noteAlbumFrame(first)
                 startAlbumCapture()
                 speakResponse("Session album de \(minutes) minutes. Capteur visuel des lunettes actif. Informe les personnes présentes. Rien n’est publié.")
             } else {
@@ -122,7 +123,7 @@ extension VoiceAgentViewModel {
             speakResponse(facts.labels.isEmpty ? "Aucun indice assez net. Proximité GPS et objet visé restent distincts." : "Indices : \(facts.labels). Identification incertaine.")
             return true
         }
-        if key.contains("reconnais cet arbre") || key.contains("quel oiseau") || key.contains("insecte") || key.contains("quelle roche") || key.contains("feuilles jaunissent") {
+        if key.contains("reconnais cet arbre") || key.contains("quel oiseau") || key.contains("insecte") || key.contains("quel animal") || key.contains("quelle roche") || key.contains("feuilles jaunissent") {
             if key.contains("oiseau") && key.contains("chante") {
                 speakResponse(EdithCatalog.shared.soundHonest("Le chant d’oiseau"))
                 return true
@@ -138,8 +139,12 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("rappelle moi l arrosage") {
-            try? EdithDesk.shared.remember("Rappel arrosage demandé")
-            speakResponse("Rappel d’arrosage noté localement. Aucune plante n’est identifiée.")
+            do {
+                try EdithDesk.shared.remember("Rappel arrosage demandé")
+                speakResponse("Demande d’arrosage notée localement. Aucune notification n’est planifiée, et aucune plante n’est identifiée.")
+            } catch {
+                speakResponse("Rappel d’arrosage non enregistré. Déverrouille l’iPhone.")
+            }
             return true
         }
         if key.contains("quelle etoile") {
@@ -198,12 +203,26 @@ extension VoiceAgentViewModel {
         }
         if key.contains("vaut le coup") || key.contains("moins chere") || key.contains("compare au kilo") || key.contains("valeur d occasion") {
             guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
-            speakResponse(EdithCatalog.shared.rememberPrice(await EdithField.screenText(image)))
+            let text = await EdithField.screenText(image)
+            let noted = EdithCatalog.shared.rememberPrice(text)
+            if key.contains("moins chere") {
+                speakResponse(noted + " Aucune autre offre n’a été cherchée. Je n’annonce pas un prix plus bas.")
+            } else if key.contains("compare au kilo") {
+                speakResponse(noted + " " + EdithCatalog.kiloCompare(text))
+            } else if key.contains("valeur d occasion") {
+                speakResponse(noted.hasPrefix("Prix lu") ? "Annonce lue : \(noted) Ce n’est pas une vente constatée." : noted)
+            } else {
+                speakResponse(noted + " Aucun avis d’achat n’est donné sans autres sources.")
+            }
             return true
         }
         if key.contains("compatible avec le mien") {
-            let read = EdithDesk.shared.lastRead
-            speakResponse(read.isEmpty ? "Lis d’abord la référence. Je n’invente pas la compatibilité." : "Référence lue : \(String(read.prefix(80))). La compatibilité n’est affirmée que si les deux références sont présentes.")
+            speakResponse(EdithCatalog.compatibility(phrase: original, lastRead: EdithDesk.shared.lastRead))
+            return true
+        }
+        if key.contains("meuble equivalent") {
+            let query = EdithLife.shared.kept?.labels ?? EdithDesk.shared.lastRead
+            speakResponse(query.isEmpty ? "Nomme le meuble. Je n’invente pas un équivalent." : EdithMemory.shared.lastAppearance(query) + " Une ressemblance visuelle reste une suggestion.")
             return true
         }
         if key.contains("ce meuble rentre") || key.contains("rentre dans ma voiture") {
@@ -263,8 +282,12 @@ extension VoiceAgentViewModel {
         }
         if key.contains("elle a aime") || key.contains("il a aime") {
             if EdithLife.prive { speakResponse("Mode privé. La préférence n’est pas notée."); return true }
-            try? EdithDesk.shared.remember(original)
-            speakResponse("Préférence notée telle que tu l’as dite. Aucun lien n’est inféré.")
+            do {
+                try EdithDesk.shared.remember(original)
+                speakResponse("Préférence notée telle que tu l’as dite. Aucun lien n’est inféré.")
+            } catch {
+                speakResponse("Préférence non enregistrée. Déverrouille l’iPhone.")
+            }
             return true
         }
         if key.contains("idee de cadeau") {
@@ -329,7 +352,8 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("quelle langue") && key.contains("dictee") {
-            speakResponse(EdithCatalog.detectLanguage(original, source: .dictee))
+            let sample = EdithPhrase.payload(original: original, after: ["quelle langue pour cette dictee ", "quelle langue de cette dictee ", "dictee ", "dictée "])
+            speakResponse(EdithCatalog.detectLanguage(sample.isEmpty ? original : sample, source: .dictee))
             return true
         }
         if key.contains("point pour nous") || key.contains("point pour eux") || key.contains("score de petanque") {
@@ -436,6 +460,25 @@ extension VoiceAgentViewModel {
         }
         if key.contains("invite un collegue") || key.contains("fige la vue pour") || key.contains("diffuse vers") {
             speakResponse("L’assistance distante privée n’est pas configurée. Aucun flux n’est ouvert.")
+            return true
+        }
+        if key.contains("verrouiller le pc") || key.contains("verrouille le pc") {
+            speakResponse(EdithDesktop.contract() + " " + EdithDesktop.simulate(action: "verrouiller le pc", folder: "", allowedFolder: "reunion"))
+            return true
+        }
+        if key.contains("preparer un script") || key.contains("prepare un script") {
+            speakResponse(EdithDesktop.contract() + " " + EdithDesktop.simulate(action: "preparer un script", folder: "", allowedFolder: "reunion") + " Aucun script n’est exécuté.")
+            return true
+        }
+        if key.contains("retrouver un fichier") || key.contains("retrouve le fichier") || key.contains("afficher un document") || key.contains("transferer une photo") || key.contains("transfere la photo") {
+            let folder = EdithDesktop.folderName(in: original)
+            let allowed = UserDefaults.standard.string(forKey: "edith.desktop.folder") ?? "reunion"
+            let action = key.contains("photo") ? "transferer une photo" : (key.contains("document") ? "afficher un document" : "retrouver un fichier")
+            if folder.isEmpty {
+                speakResponse(EdithDesktop.contract() + " Nomme le dossier. Je n’ouvre rien.")
+            } else {
+                speakResponse(EdithDesktop.contract() + " " + EdithDesktop.simulate(action: action, folder: folder, allowedFolder: allowed))
+            }
             return true
         }
         if key.contains("ouvre mon dossier") && key.contains("pc") {

@@ -3410,6 +3410,10 @@ extension VoiceAgentViewModel {
             speakResponse("Demande annulée.")
             return true
         }
+        if key.contains("empecher") && (key.contains("coffre") || key.contains("recharge") || key.contains("tesla")) {
+            speakResponse("Aucune commande véhicule. La question n’exécute rien.")
+            return true
+        }
         if prepared.negated && (key.contains("recharge") || key.contains("coffre") || key.contains("tesla")) {
             speakResponse("Aucune commande véhicule. La négation a été respectée.")
             return true
