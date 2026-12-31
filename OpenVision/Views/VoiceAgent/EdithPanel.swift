@@ -3,6 +3,8 @@ import PhotosUI
 
 enum EdithPage: String, CaseIterable {
     case home = "Édith"
+    case plugins = "Plugins"
+    case tesla = "Tesla"
     case relay = "Relais V4"
     case field = "Terrain"
     case voice = "Voix et écoute"
@@ -15,6 +17,8 @@ enum EdithPage: String, CaseIterable {
 
     var icon: String {
         switch self {
+        case .plugins: return "puzzlepiece.extension.fill"
+        case .tesla: return "car.fill"
         case .home: return "square.grid.2x2.fill"
         case .relay: return "square.stack.3d.up.fill"
         case .field: return "checklist"
@@ -30,6 +34,8 @@ enum EdithPage: String, CaseIterable {
 
     var commands: [String] {
         switch self {
+        case .plugins: return ["ouvre les plugins", "gere les plugins", "ouvre mes plugins"]
+        case .tesla: return ["ouvre tesla", "ouvre ma tesla", "ouvre le plugin tesla"]
         case .home: return ["ouvre le tableau de bord"]
         case .relay: return ["ouvre le relais", "ouvre les outils"]
         case .field: return ["ouvre le mode terrain", "ouvre la liste"]
@@ -45,12 +51,13 @@ enum EdithPage: String, CaseIterable {
 }
 
 struct EdithShortcuts: View {
+    @ObservedObject private var plugins = EdithPlugins.shared
     @ObservedObject var model: VoiceAgentViewModel
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(EdithPage.allCases, id: \.self) { page in
+                ForEach(EdithPage.allCases.filter { $0 != .tesla || plugins.tesla }, id: \.self) { page in
                     Button { model.openDesk(page) } label: {
                         Label(page.rawValue, systemImage: page.icon)
                             .font(.subheadline.weight(.semibold))
@@ -65,6 +72,7 @@ struct EdithShortcuts: View {
 }
 
 struct EdithPanel: View {
+    @ObservedObject private var plugins = EdithPlugins.shared
     @ObservedObject var model: VoiceAgentViewModel
     @ObservedObject private var desk = EdithDesk.shared
     @ObservedObject private var glasses = GlassesManager.shared
@@ -106,6 +114,9 @@ struct EdithPanel: View {
                 if !desk.message.isEmpty { Text(desk.message).foregroundStyle(.secondary) }
                 switch model.edithPage {
                 case .home: dashboard
+                case .plugins: EdithPluginCatalogue()
+                case .tesla:
+                    if plugins.tesla { EdithActionList() } else { EdithPluginCatalogue() }
                 case .relay: EdithTools(model: model)
                 case .field:
                     EdithField(model: model)
@@ -134,6 +145,13 @@ struct EdithPanel: View {
                 case .services: services
                 case .guide: guide
                 }
+            }
+            .navigationDestination(item: $model.shortcutID) { id in
+                List {
+                    if let action = plugins.actions.first(where: { $0.id == id }), plugins.allowed(action) {
+                        Section("Commande demandée") { EdithActionRow(item: action) }
+                    } else { Text("Commande désactivée. Ouvre Plugins pour la configurer.") }
+                }.navigationTitle("Confirmation")
             }
             .navigationDestination(item: $model.relayTool) { route in
                 EdithToolDetail(route: route, model: model)
@@ -172,7 +190,7 @@ struct EdithPanel: View {
                 Button { model.edithPage = .relay } label: { Label(relay.status, systemImage: "network") }
             }
             Section("Accès rapides") {
-                ForEach(Array(EdithPage.allCases.dropFirst()), id: \.self) { page in
+                ForEach(EdithPage.allCases.dropFirst().filter { $0 != .tesla || plugins.tesla }, id: \.self) { page in
                     Button { model.edithPage = page } label: {
                         HStack {
                             Image(systemName: page.icon).frame(width: 32).foregroundStyle(.mint)
@@ -200,6 +218,8 @@ struct EdithPanel: View {
         case .glasses: return "Gestes, suivi, sous-titres, audio et alertes"
         case .services: return "Applications, partage et connexions IA"
         case .guide: return "Rechercher une commande vocale"
+        case .plugins: return "Activer, désactiver et créer des commandes"
+        case .tesla: return "Commandes de la voiture via Raccourcis"
         case .home: return "Tableau de bord"
         }
     }
@@ -243,7 +263,7 @@ struct EdithPanel: View {
     }
 
     @ViewBuilder private var services: some View {
-        EdithShortcutForm(model: model)
+        if plugins.enabled("shortcut") { EdithShortcutForm(model: model) }
         Section("Services") {
             NavigationLink("Applications et partage") { EdithConnections(model: model) }
             NavigationLink("Mémoire sur le serveur") { EdithServerMemory() }
@@ -254,7 +274,7 @@ struct EdithPanel: View {
     }
 
     private var guide: some View {
-        let examples = ["Ouvre le relais", "Analyse cette vue", "Compare les deux vues", "Ouvre mes documents",
+        let basic = ["Ouvre les plugins", "Ouvre le relais", "Analyse cette vue", "Compare les deux vues", "Ouvre mes documents",
                         "Ouvre la météo", "Ouvre la recherche web", "Montre mes suggestions", "Affiche les profils",
                         "Affiche les connecteurs", "Ouvre la confidentialité", "Localise un lieu", "Exporte ma mémoire",
                         "Retrouve cette vue", "Où ai-je déjà vu ça ?", "Ouvre le mode terrain", "Prends une référence", "Qu’est-ce qui a changé ?",
@@ -266,7 +286,12 @@ struct EdithPanel: View {
                         "Annule l’inspection", "Retiens que les clés sont dans le tiroir",
                         "Mémorise cette image baie de brassage", "Retrouve en mémoire baie",
                         "Prépare une mission compare les offres", "État des missions", "Fais mon briefing"]
-            + EdithDestination.all.map { "Ouvre " + $0.name }
+        var examples = basic.filter { phrase in
+            guard let route = EdithEndpoint.spoken(EdithDesk.normalize(phrase)) else { return true }
+            return plugins.enabled(route)
+        }
+        examples += EdithDestination.all.filter { plugins.enabled($0) }.map { "Ouvre " + $0.name }
+        examples += plugins.actions.filter { plugins.allowed($0) }.map { $0.spoken }
         return Section("Commandes en session vocale standard") {
             TextField("Rechercher une commande", text: $filter)
             ForEach(examples.filter { filter.isEmpty || $0.localizedStandardContains(filter) }, id: \.self) { phrase in
@@ -371,8 +396,8 @@ struct EdithPanel: View {
     private var inspection: some View {
         Section("Inspection · \(desk.photos.count)/6") {
             inputs
-            Button("Analyse visuelle sur le relais") { model.relayTool = .vision }
-            Button("Comparer deux vues sur le relais") { model.relayTool = .compare }
+            if plugins.enabled(.vision) { Button("Analyse visuelle sur le relais") { model.relayTool = .vision } }
+            if plugins.enabled(.compare) { Button("Comparer deux vues sur le relais") { model.relayTool = .compare } }
             Toggle("Rapports avec ChatGPT", isOn: $reports)
             Text("Dis « Commence une inspection », puis « Ajoute cette image au rapport ». Les vues restent en mémoire jusqu’à la fermeture de l’app ou la création du rapport.").font(.footnote)
             ForEach(Array(desk.photos.enumerated()), id: \.offset) { index, photo in
@@ -422,7 +447,7 @@ struct EdithPanel: View {
         Section("Mémoire locale · \(desk.entries.count)/100") {
             NavigationLink("Mémoire sur le serveur") { EdithServerMemory() }
             Text("Dis « Retrouve cette vue » pour comparer ce que tu regardes aux photos mémorisées sur l’iPhone.").font(.footnote)
-            Button("Exporter les souvenirs du serveur") { model.relayTool = .export }
+            if plugins.enabled(.export) { Button("Exporter les souvenirs du serveur") { model.relayTool = .export } }
             TextField("Nouveau souvenir", text: $note, axis: .vertical)
             Button("Mémoriser") {
                 do { try desk.remember(note); note = "" }
@@ -687,6 +712,7 @@ private struct EdithShortcutForm: View {
 }
 
 struct EdithConnections: View {
+    @ObservedObject private var plugins = EdithPlugins.shared
     @ObservedObject var model: VoiceAgentViewModel
     @State private var term = ""
     @State private var selected: EdithDestination?
@@ -704,7 +730,7 @@ struct EdithConnections: View {
             }
             ForEach(["Meta", "Communication", "Audio", "Activité", "Accessibilité"], id: \.self) { group in
                 Section(group) {
-                    ForEach(EdithDestination.all.filter { $0.group == group }) { item in
+                    ForEach(EdithDestination.all.filter { $0.group == group && plugins.enabled($0) }) { item in
                         Button(item.name) { selected = item }
                     }
                 }
@@ -715,6 +741,7 @@ struct EdithConnections: View {
         .alert("Ouvrir cette destination ?", isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } }), presenting: selected) { item in
             TextField("Raccourci iOS facultatif pour ce service", text: $shortcut)
             Button("Exécuter le raccourci") {
+                guard plugins.enabled(item) else { return }
                 let key = "edith.link." + item.name
                 let saved = UserDefaults.standard.string(forKey: key) ?? ""
                 let chosen = shortcut.isEmpty ? saved : shortcut
@@ -725,6 +752,7 @@ struct EdithConnections: View {
                 if let url = parts?.url { openURL(url) }
             }
             Button("Ouvrir directement") {
+                guard plugins.enabled(item) else { return }
                 guard let url = item.link(term) else { error = "Saisis un numéro valide."; return }
                 error = ""
                 openURL(url) { ok in if !ok { error = "Application indisponible sur cet iPhone." } }

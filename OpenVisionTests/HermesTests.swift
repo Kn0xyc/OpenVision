@@ -37,6 +37,49 @@ final class HermesTests: XCTestCase {
         XCTAssertEqual(EdithJob(id: "test", status: "cancelled", result: "").label, "Annulée")
     }
 
+    @MainActor
+    func testPluginGatesAndPersistence() throws {
+        let suite = "edith.tests." + UUID().uuidString
+        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { store.removePersistentDomain(forName: suite) }
+        let plugins = EdithPlugins(defaults: store)
+        XCTAssertFalse(plugins.tesla)
+        XCTAssertTrue(plugins.enabled(EdithEndpoint.vision))
+        plugins.set("relay.vision", false)
+        var action = try XCTUnwrap(plugins.match("prepare ma tesla"))
+        XCTAssertNil(action.url)
+        action.enabled = true
+        XCTAssertTrue(plugins.save(action))
+        XCTAssertFalse(plugins.allowed(action))
+        plugins.tesla = true
+        XCTAssertTrue(plugins.allowed(action))
+        let restored = EdithPlugins(defaults: store)
+        XCTAssertTrue(restored.allowed(action))
+        XCTAssertFalse(restored.enabled(EdithEndpoint.vision))
+        restored.tesla = false
+        XCTAssertFalse(restored.allowed(action))
+        XCTAssertNil(restored.match("ne prepare pas ma tesla"))
+    }
+
+    @MainActor
+    func testCustomPluginsUseExactNamesAndEncodeShortcut() throws {
+        let suite = "edith.tests." + UUID().uuidString
+        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { store.removePersistentDomain(forName: suite) }
+        let plugins = EdithPlugins(defaults: store)
+        let item = EdithShortcutPlugin(id: "1", phrase: "Café", shortcut: "A & B ? #1", enabled: true)
+        XCTAssertTrue(plugins.save(item))
+        XCTAssertFalse(plugins.save(EdithShortcutPlugin(id: "2", phrase: "cafe", shortcut: "B", enabled: true)))
+        XCTAssertEqual(plugins.match("lance le plugin cafe"), item)
+        let link = try XCTUnwrap(item.url)
+        let parts = try XCTUnwrap(URLComponents(url: link, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(parts.scheme, "shortcuts")
+        XCTAssertEqual(parts.host, "run-shortcut")
+        XCTAssertEqual(parts.queryItems, [URLQueryItem(name: "name", value: item.shortcut)])
+        plugins.remove(item)
+        XCTAssertFalse(plugins.allowed(item))
+    }
+
     // MARK: - Server address
 
     func testAPIBaseAcceptsCommonForms() {

@@ -129,7 +129,7 @@ final class EdithRelay: ObservableObject {
             lastCheck = Date()
             status = available ? "Édith \(version) · " + (speech ? "Piper annoncé" : "Voix Apple")
                 : "Relais \(version.isEmpty ? "sans version" : version) · services V4 indisponibles"
-            if available {
+            if available && EdithPlugins.shared.enabled(.suggestions) {
                 do { suggestions = try await display(.suggestions) }
                 catch { suggestions = "Suggestions indisponibles." }
             } else { suggestions = "" }
@@ -169,6 +169,7 @@ final class EdithRelay: ObservableObject {
 
     func call(_ route: EdithEndpoint, body: [String: Any]? = nil, query: [URLQueryItem] = [],
               document: String? = nil, delete: Bool = false) async throws -> Data {
+        guard EdithPlugins.shared.enabled(route) else { throw RelayProblem("Outil désactivé dans Plugins.") }
         guard available else { throw RelayProblem("Vérifie le relais V4.") }
         var path = "edith/" + route.rawValue
         if let document {

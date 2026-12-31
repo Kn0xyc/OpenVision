@@ -68,6 +68,9 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        List { EdithPluginCatalogue() }.navigationTitle("Plugins")
+                    } label: { Label("Plugins", systemImage: "puzzlepiece.extension.fill") }
                     Toggle("Rapports visuels avec ChatGPT", isOn: $rapportsVisuels)
                     NavigationLink("Connexion à ChatGPT") { OpenAISettingsView() }
                     NavigationLink("Hermes sur llm-server") { HermesSettingsView() }

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct EdithTools: View {
+    @ObservedObject private var plugins = EdithPlugins.shared
     @ObservedObject var model: VoiceAgentViewModel
     @ObservedObject private var relay = EdithRelay.shared
     var body: some View {
@@ -11,7 +12,7 @@ struct EdithTools: View {
                 NavigationLink("Adresse et clé mobile") { HermesSettingsView() }
             }
             Section("Outils du serveur") {
-                ForEach(EdithEndpoint.allCases, id: \.self) { route in
+                ForEach(EdithEndpoint.allCases.filter { plugins.enabled($0) }, id: \.self) { route in
                     Button { model.relayTool = route } label: {
                         Label(route.title, systemImage: route.symbol)
                     }.disabled(!relay.available)
@@ -22,6 +23,7 @@ struct EdithTools: View {
 }
 
 struct EdithToolDetail: View {
+    @ObservedObject private var plugins = EdithPlugins.shared
     let route: EdithEndpoint
     @ObservedObject var model: VoiceAgentViewModel
     @ObservedObject private var desk = EdithDesk.shared
@@ -46,7 +48,8 @@ struct EdithToolDetail: View {
         List {
             if loading || relay.checking { ProgressView("Connexion au relais…") }
             if !error.isEmpty { Text(verbatim: error).foregroundStyle(.orange) }
-            if relay.available {
+            if !plugins.enabled(route) { Text("Outil désactivé dans Plugins.") }
+            else if relay.available {
                 controls.disabled(loading)
                 if !output.isEmpty {
                     Section("Résultat") {
@@ -232,6 +235,7 @@ struct EdithToolDetail: View {
     }
 
     @ViewBuilder private var location: some View {
+        if plugins.enabled(.geocode) {
         Section("Lieu public") {
             TextField("Ville ou commune", text: $input)
             Text("Recherche via Nominatim. La position GPS de l’iPhone n’est pas demandée.").font(.footnote)
@@ -250,6 +254,7 @@ struct EdithToolDetail: View {
                 Text(verbatim: address)
                 Text(verbatim: latitude + ", " + longitude)
             }
+        }
         }
         if route == .weather {
             Section("Coordonnées à transmettre à Open-Meteo") {

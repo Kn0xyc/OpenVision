@@ -44,6 +44,7 @@ final class VoiceAgentViewModel: ObservableObject {
     @Published var rapportEdith = ""
     @Published var afficherRapport = false
     private var rapportActif: UUID?
+    @Published var shortcutID: String?
     @Published var relayTool: EdithEndpoint?
     @Published var edithPage: EdithPage = .home
     @Published var reportNotes = ""
@@ -1057,6 +1058,23 @@ final class VoiceAgentViewModel: ObservableObject {
             .replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "’", with: "'")
 
         let local = EdithDesk.normalize(command)
+        let plugins = EdithPlugins.shared
+        if let action = plugins.match(local) {
+            guard plugins.allowed(action) else {
+                openDesk(.plugins)
+                speakResponse("Commande désactivée. Configure-la dans Plugins.")
+                return
+            }
+            openDesk(action.tesla ? .tesla : .plugins)
+            shortcutID = action.id
+            speakResponse("Vérifie le raccourci et confirme sur l’iPhone.")
+            return
+        }
+        if local.hasPrefix("lance le plugin ") {
+            openDesk(.plugins)
+            speakResponse("Je ne trouve pas ce plugin.")
+            return
+        }
         if local == "suis cet objet" || local == "fin du suivi" {
             if local == "fin du suivi" {
                 targetID = nil
@@ -1075,9 +1093,13 @@ final class VoiceAgentViewModel: ObservableObject {
             return
         }
         if let service = EdithDestination.all.first(where: { local == "ouvre " + EdithDesk.normalize($0.name) }) {
+            guard plugins.enabled(service) else {
+                speakResponse("Cet accès est désactivé dans Plugins.")
+                return
+            }
+            openDesk(.services)
             destination = service
             connections = true
-            showDesk = true
             speakResponse("Confirme sur ton iPhone.")
             return
         }
@@ -2916,6 +2938,7 @@ extension VoiceAgentViewModel {
     }
 
     func openDesk(_ page: EdithPage) {
+        shortcutID = nil
         relayTool = nil
         connections = false
         edithPage = page
@@ -2932,12 +2955,21 @@ extension VoiceAgentViewModel {
         let desk = EdithDesk.shared
         let phrase = EdithDesk.normalize(command)
         if let route = EdithEndpoint.spoken(phrase) {
+            guard EdithPlugins.shared.enabled(route) else {
+                speakResponse("Cet outil est désactivé dans Plugins.")
+                return true
+            }
             openDesk(.relay)
             relayTool = route
             speakResponse(route.title + ". Vérifie sur ton iPhone.")
             return true
         }
         if let page = EdithPage.allCases.first(where: { $0.commands.contains(phrase) }) {
+            if page == .tesla && !EdithPlugins.shared.tesla {
+                openDesk(.plugins)
+                speakResponse("Active Tesla dans Plugins.")
+                return true
+            }
             openDesk(page)
             speakResponse(page.rawValue)
             return true
