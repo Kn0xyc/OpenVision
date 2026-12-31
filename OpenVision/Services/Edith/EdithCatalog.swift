@@ -24,6 +24,7 @@ final class EdithCatalog: ObservableObject {
     var suitcaseOccasion = ""
     var lastWeekendChoice = UserDefaults.standard.string(forKey: "edith.weekend.last") ?? ""
     var priceNotes: [String] = UserDefaults.standard.stringArray(forKey: "edith.prices") ?? []
+    var basket: [String] = UserDefaults.standard.stringArray(forKey: "edith.basket") ?? []
     var treasure: [String] = []
     var treasureIndex = 0
     var soundNotes: [String] = UserDefaults.standard.stringArray(forKey: "edith.sounds") ?? []
@@ -129,6 +130,24 @@ final class EdithCatalog: ObservableObject {
         if priceNotes.count > 20 { priceNotes = Array(priceNotes.prefix(20)) }
         UserDefaults.standard.set(priceNotes, forKey: "edith.prices")
         return spoken + " Note locale conservée. Aucune veille automatique."
+    }
+
+    func noteBasket(_ item: String) -> String {
+        let clean = item.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return "Aucun article lisible. Je n’invente pas le panier." }
+        if basket.contains(where: { EdithDesk.normalize($0) == EdithDesk.normalize(clean) }) {
+            return "« \(clean) » est déjà dans le panier privé. Aucun achat."
+        }
+        basket.append(clean)
+        UserDefaults.standard.set(basket, forKey: "edith.basket")
+        return "Panier privé : " + basket.joined(separator: ", ") + ". Aucun achat."
+    }
+
+    func dropBasket() -> String {
+        guard !basket.isEmpty else { return "Le panier privé est déjà vide." }
+        let removed = basket.removeLast()
+        UserDefaults.standard.set(basket, forKey: "edith.basket")
+        return "Retiré : \(removed). Panier : " + (basket.isEmpty ? "vide" : basket.joined(separator: ", ")) + "."
     }
 
     func priceHistory(month: String) -> String {

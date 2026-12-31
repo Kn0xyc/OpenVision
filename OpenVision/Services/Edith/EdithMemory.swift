@@ -138,6 +138,22 @@ final class EdithMemory: ObservableObject {
         return "\(name) enregistré sur cet iPhone. Montre un autre angle pour renforcer la reconnaissance."
     }
 
+    func correctLatest(_ text: String) -> String {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return "Dis la correction. Je n’invente pas le souvenir." }
+        guard var latest = archive.sightings.first else { return "Aucun souvenir visuel à corriger." }
+        var next = archive
+        latest.text = clean
+        latest.source = "correction vocale"
+        next.sightings[0] = latest
+        do {
+            try persist(next)
+            return "Souvenir corrigé le \(latest.date.formatted(date: .numeric, time: .shortened)). La photo d’origine est conservée."
+        } catch {
+            return "Correction non enregistrée. Déverrouille l’iPhone."
+        }
+    }
+
     func forgetSighting(_ id: UUID) -> String {
         var next = archive
         let before = next.sightings.count

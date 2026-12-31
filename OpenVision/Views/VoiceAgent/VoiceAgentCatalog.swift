@@ -181,7 +181,22 @@ extension VoiceAgentViewModel {
             speakResponse(query.isEmpty ? "Nomme l’objet déjà possédé." : EdithMemory.shared.lastAppearance(query))
             return true
         }
-        if key.contains("vaut le coup") || key.contains("moins chere") || key.contains("compare au kilo") || key.contains("valeur d occasion") || key.contains("note mon panier") {
+        if key.contains("note mon panier") {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            let text = await EdithField.screenText(image)
+            let price = EdithCatalog.priceRead(text)
+            speakResponse(EdithCatalog.shared.noteBasket(price.hasPrefix("Prix lu") ? price : String(text.prefix(80))))
+            return true
+        }
+        if key == "retire le dernier article" || key.contains("retire le dernier article") {
+            speakResponse(EdithCatalog.shared.dropBasket())
+            return true
+        }
+        if key.contains("previens moi si le prix baisse") {
+            speakResponse("Aucune veille de prix n’est planifiée. Je peux seulement garder le prix lu. Je ne promets pas une alerte.")
+            return true
+        }
+        if key.contains("vaut le coup") || key.contains("moins chere") || key.contains("compare au kilo") || key.contains("valeur d occasion") {
             guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
             speakResponse(EdithCatalog.shared.rememberPrice(await EdithField.screenText(image)))
             return true

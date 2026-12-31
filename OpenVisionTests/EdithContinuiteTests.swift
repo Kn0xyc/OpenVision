@@ -496,6 +496,19 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertTrue(EdithField.crossCheck(product: "Produit possible : Lait entier", front: "Lait entier bio").contains("recoupe"))
     }
 
+    func testBasketDropAndMemoryCorrectionStayLocal() {
+        let catalog = EdithCatalog.shared
+        let previousBasket = catalog.basket
+        catalog.basket = []
+        XCTAssertTrue(catalog.noteBasket("savon").contains("savon"))
+        XCTAssertTrue(catalog.noteBasket("savon").contains("déjà") || catalog.noteBasket("savon").contains("deja"))
+        XCTAssertTrue(catalog.dropBasket().contains("savon"))
+        XCTAssertTrue(catalog.dropBasket().contains("vide"))
+        catalog.basket = previousBasket
+        UserDefaults.standard.set(previousBasket, forKey: "edith.basket")
+        XCTAssertTrue(EdithMemory.shared.correctLatest("").contains("correction") || EdithMemory.shared.correctLatest("").contains("invente"))
+    }
+
     func testPriceHistoryKeepsMonthAndPeopleCountPrefersTarget() {
         let catalog = EdithCatalog.shared
         let previous = catalog.priceNotes

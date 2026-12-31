@@ -244,6 +244,11 @@ extension VoiceAgentViewModel {
             speakResponse(EdithMemory.shared.forgetOlderThan(days: days))
             return true
         }
+        if key.hasPrefix("corrige le souvenir") || key.hasPrefix("corrige ce souvenir") {
+            let text = EdithPhrase.payload(original: original, after: ["corrige le souvenir ", "corrige ce souvenir ", "Corrige le souvenir ", "Corrige ce souvenir "])
+            speakResponse(EdithMemory.shared.correctLatest(text))
+            return true
+        }
         if key.hasPrefix("fusionne ") {
             let query = EdithPhrase.payload(original: original, after: ["fusionne ", "Fusionne "])
             speakResponse(EdithMemory.shared.mergeSimilar(query.isEmpty ? original : query))
