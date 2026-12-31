@@ -3,6 +3,7 @@ import Foundation
 
 extension Notification.Name {
     static let edithStopSession = Notification.Name("edith.stopSession")
+    static let edithOpenTab = Notification.Name("edith.openTab")
 }
 
 struct EdithStopIntent: LiveActivityIntent {

@@ -86,6 +86,11 @@ struct MainTabView: View {
                 .tag(Tab.settings)
         }
         .tint(Theme.accent)
+        .onReceive(NotificationCenter.default.publisher(for: .edithOpenTab)) { note in
+            if let raw = note.object as? String, let tab = Tab(rawValue: raw) {
+                selectedTab = tab
+            }
+        }
         .onAppear {
             // Customize tab bar appearance for dark mode
             let appearance = UITabBarAppearance()

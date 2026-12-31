@@ -41,8 +41,9 @@ struct VoiceAgentView: View {
             AnimatedBackground()
 
             // Particle effects
-            ParticleEffect(particleCount: 30)
-                .opacity(0.5)
+            ParticleEffect(particleCount: 8)
+                .opacity(0.12)
+                .accessibilityHidden(true)
 
             // Main content — the orb stays vertically centered and STABLE. The transcript is a
             // separate overlay (below) so it can never push the orb around.
@@ -127,6 +128,9 @@ struct VoiceAgentView: View {
             }
         }
         .sheet(isPresented: $viewModel.showDesk) { EdithPanel(model: viewModel) }
+        .onChange(of: viewModel.showDesk) { _, open in
+            if open { viewModel.afficherRapport = false }
+        }
         .task {
             while !Task.isCancelled {
                 if UIApplication.shared.applicationState == .active {
@@ -135,6 +139,9 @@ struct VoiceAgentView: View {
                 }
                 do { try await Task.sleep(for: .seconds(6)) } catch { break }
             }
+        }
+        .onChange(of: viewModel.afficherRapport) { _, open in
+            if open { viewModel.showDesk = false }
         }
         .sheet(isPresented: $viewModel.afficherRapport) {
             NavigationStack {
@@ -403,7 +410,7 @@ struct VoiceAgentView: View {
                 .onTapGesture { viewModel.toggleSession() }
 
             // Status text
-            Text(viewModel.micHalted ? "Micro coupé" : viewModel.agentState.displayText)
+            Text(viewModel.liveStatusText)
                 .font(.title3)
                 .fontWeight(.medium)
                 .foregroundColor(Theme.textPrimary)

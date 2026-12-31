@@ -128,7 +128,7 @@ final class EdithMemory: ObservableObject {
         guard next.sightings.count < before else { return "Souvenir introuvable." }
         do {
             try persist(next)
-            return "Souvenir visuel oublié, avec sa photo locale."
+            return "Souvenir visuel oublié, avec sa photo et sa miniature locales. Les fichiers déjà exportés restent où tu les as enregistrés. Copie serveur non confirmée."
         } catch {
             return "Oubli impossible. Déverrouille l’iPhone."
         }
@@ -144,7 +144,7 @@ final class EdithMemory: ObservableObject {
         guard removed > 0 else { return "Aucun souvenir visuel plus ancien que \(days) jour(s)." }
         do {
             try persist(next)
-            return "\(removed) souvenir(s) visuel(s) oublié(s) pour la période demandée."
+            return "\(removed) souvenir(s) visuel(s) oublié(s) pour la période demandée, photos et miniatures locales comprises. Les exports déjà copiés restent. Copie serveur non confirmée."
         } catch {
             return "Oubli impossible. Déverrouille l’iPhone."
         }

@@ -199,10 +199,11 @@ final class VoiceAgentViewModel: ObservableObject {
     private var interruptedListening = false
     @Published private(set) var micHalted = false
     private var stopObserver: NSObjectProtocol?
-    private var liveStatusText: String {
+    var liveStatusText: String {
         if micHalted { return "Micro coupé" }
         if interruptedListening { return "Écoute interrompue" }
         if isSessionActive && UIApplication.shared.applicationState != .active { return "Session en arrière-plan" }
+        if agentState == .listening && !voiceCommandService.isListening { return "Micro inactif" }
         return agentState.displayText
     }
     private var backgroundAudio: Bool {
@@ -786,7 +787,7 @@ final class VoiceAgentViewModel: ObservableObject {
 
             if MeetingNotesLogic.isNewConversationCommand(command) {
                 let now = Date()
-                if command == self.lastProcessedCommand && now.timeIntervalSince(self.lastProcessedAt) < 4 { return }
+                if command == self.lastProcessedCommand && now.timeIntervalSince(self.lastProcessedAt) < 1.2 { return }
                 self.lastProcessedCommand = command
                 self.lastProcessedAt = now
                 Task { await self.startNewConversation() }
@@ -1177,6 +1178,15 @@ final class VoiceAgentViewModel: ObservableObject {
 
         let local = prepared.key
         let plugins = EdithPlugins.shared
+        let echo = EdithDesk.normalize(lastSpeech)
+        if (ttsService.isSpeaking || NeuralSpeech.isAnySpeaking),
+           !local.isEmpty, echo.contains(local) || local.contains(echo), echo.count > 8 {
+            return
+        }
+        let burst = Date()
+        if command == lastProcessedCommand, burst.timeIntervalSince(lastProcessedAt) < 1.2 { return }
+        lastProcessedCommand = command
+        lastProcessedAt = burst
         if let until = sessionUntil, Date() > until, isSessionActive {
             stopSession()
             speakResponse("La durée de session est écoulée. Dis « Prolonge la session » seulement après l’avoir relancée, ou touche l’orbe.")
@@ -1253,7 +1263,7 @@ final class VoiceAgentViewModel: ObservableObject {
 
         if MeetingNotesLogic.isNewConversationCommand(command) {
             let now = Date()
-            if command == lastProcessedCommand && now.timeIntervalSince(lastProcessedAt) < 4 { return }
+            if command == lastProcessedCommand && now.timeIntervalSince(lastProcessedAt) < 1.2 { return }
             lastProcessedCommand = command
             lastProcessedAt = now
             await startNewConversation()
@@ -1356,8 +1366,15 @@ final class VoiceAgentViewModel: ObservableObject {
         // photo capture. A *different* follow-up question must still go through, even while
         // the previous answer is generating/speaking.
         let now = Date()
-        if command == lastProcessedCommand, now.timeIntervalSince(lastProcessedAt) < 4 {
-            print("[VoiceAgent] Ignoring duplicate command within 4s: \(command)")
+        let echo = EdithDesk.normalize(lastSpeech)
+        let heard = EdithDesk.normalize(command)
+        if (ttsService.isSpeaking || NeuralSpeech.isAnySpeaking),
+           !heard.isEmpty, echo.contains(heard) || heard.contains(echo), echo.count > 8 {
+            print("[VoiceAgent] Ignoring likely TTS echo")
+            return
+        }
+        if command == lastProcessedCommand, now.timeIntervalSince(lastProcessedAt) < 1.2 {
+            print("[VoiceAgent] Ignoring duplicate recognizer burst: \(command)")
             return
         }
         lastProcessedCommand = command
@@ -2103,7 +2120,7 @@ final class VoiceAgentViewModel: ObservableObject {
                 guard isFinal else { return }
                 if MeetingNotesLogic.isNewConversationCommand(text) {
                     let now = Date()
-                    if text == self.lastProcessedCommand && now.timeIntervalSince(self.lastProcessedAt) < 4 { return }
+                    if text == self.lastProcessedCommand && now.timeIntervalSince(self.lastProcessedAt) < 1.2 { return }
                     self.lastProcessedCommand = text
                     self.lastProcessedAt = now
                     await self.startNewConversation()
@@ -2848,7 +2865,7 @@ final class VoiceAgentViewModel: ObservableObject {
         if !EdithLife.prive { recordAssistantReply(text) }
         let shorten = EdithLife.discret || EdithLife.brief || EdithLife.concentration || EdithCatalog.conduite || EdithCatalog.onceBrief
         if EdithCatalog.onceBrief { EdithCatalog.onceBrief = false }
-        let spoken = shorten ? EdithLife.shorten(text) : text
+        let spoken = EdithDesk.speakable(shorten ? EdithLife.shorten(text) : text)
         // Perceived latency ends here: the gap between this and speechEnd is the wearer's wait.
         // (An approximation — synthesis still has to start — but it is the moment we hand off,
         // and the difference between Kokoro and Apple TTS shows up in `ttsLeadIn`.)
@@ -3385,6 +3402,16 @@ extension VoiceAgentViewModel {
 
     private func handleRegistry(_ command: String, prepared: EdithPhrase.Prepared) async -> Bool {
         let key = prepared.key
+        if key.contains("finalement") && (key.contains("annule") || key.contains("laisse tomber")) {
+            rapportActif = nil
+            edithTurn = UUID()
+            speakResponse("Demande annulée.")
+            return true
+        }
+        if prepared.negated && (key.contains("recharge") || key.contains("coffre") || key.contains("tesla")) {
+            speakResponse("Aucune commande véhicule. La négation a été respectée.")
+            return true
+        }
         if prepared.negated && !["annule", "annule le scan", "annule l inspection"].contains(key) {
             return false
         }
@@ -3704,7 +3731,11 @@ extension VoiceAgentViewModel {
         let id = targetID
         let now = Date()
         guard id != nil || UserDefaults.standard.bool(forKey: "edith.watch"),
-              now.timeIntervalSince(lastAnalysis) > (id == nil ? 3 : 0.24) else { return }
+              now.timeIntervalSince(lastAnalysis) > {
+                  let low = ProcessInfo.processInfo.isLowPowerModeEnabled
+                  if id == nil { return low ? 6.0 : 3.0 }
+                  return low ? 0.5 : 0.24
+              }() else { return }
         lastAnalysis = now
         if id == nil {
             let thumb = Self.grayThumbnail(image)

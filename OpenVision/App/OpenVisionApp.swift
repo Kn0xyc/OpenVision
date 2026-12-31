@@ -71,6 +71,7 @@ struct OpenVisionApp: App {
                     }
                     return
                 }
+                if Self.openLocalTab(url) { return }
                 handleURL(url)
             }
         }
@@ -81,6 +82,23 @@ struct OpenVisionApp: App {
     }
 
     // MARK: - URL Handling
+
+    /// Liens locaux Édith, sans consommer le retour Meta.
+    static func openLocalTab(_ url: URL) -> Bool {
+        let host = (url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))).lowercased()
+        let tab: String?
+        switch host {
+        case "edith", "voix": tab = "Édith"
+        case "activites", "reunions": tab = "Activités"
+        case "memoire": tab = "Mémoire"
+        case "extensions", "plugins": tab = "Extensions"
+        case "preferences", "reglages": tab = "Préférences"
+        default: tab = nil
+        }
+        guard let tab else { return false }
+        NotificationCenter.default.post(name: .edithOpenTab, object: tab)
+        return true
+    }
 
     /// Handle URL callback from Meta AI app for glasses registration
     private func handleURL(_ url: URL) {

@@ -9,75 +9,16 @@ struct SettingsView: View {
     @AppStorage("edith.initiative") private var initiative = 40
     @AppStorage("edith.curiosite") private var curiosite = 35
     @AppStorage("edith.critique") private var critique = 85
-    // MARK: - Environment
+    @AppStorage("edith.offline") private var offline = false
+    @AppStorage("edith.prive") private var prive = false
 
     @EnvironmentObject var settingsManager: SettingsManager
     @EnvironmentObject var glassesManager: GlassesManager
 
-    // MARK: - Body
-
     var body: some View {
         NavigationStack {
             Form {
-                // AI Backend Section
                 Section {
-                    NavigationLink {
-                        AIBackendSettingsView()
-                    } label: {
-                        HStack {
-                            Label("Moteur d’IA", systemImage: "cpu")
-                            Spacer()
-                            Text(settingsManager.settings.aiBackend.displayName)
-                                .foregroundColor(.secondary)
-                            if !settingsManager.settings.isCurrentBackendConfigured {
-                                Image(systemName: "exclamationmark.circle.fill")
-                                    .foregroundColor(.orange)
-                            }
-                        }
-                    }
-
-                    NavigationLink {
-                        WebSearchSettingsView()
-                    } label: {
-                        HStack {
-                            Label("Recherche sur le Web", systemImage: "magnifyingglass")
-                            Spacer()
-                            Text(webSearchSummary)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-
-                    if [.geminiLive, .openAI, .grok, .hermes, .localGemma].contains(settingsManager.settings.aiBackend) {
-                        NavigationLink {
-                            AdditionalInstructionsView()
-                        } label: {
-                            Label("Instructions personnalisées", systemImage: "text.quote")
-                        }
-                    }
-                    if settingsManager.settings.aiBackend == .geminiLive {
-                        NavigationLink {
-                            MemoriesView()
-                        } label: {
-                            HStack {
-                                Label("Mémoire", systemImage: "brain")
-                                Spacer()
-                                Text("\(settingsManager.settings.memories.count)")
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("IA")
-                }
-
-                Section {
-                    NavigationLink {
-                        List { EdithPluginCatalogue() }.navigationTitle("Plugins")
-                    } label: { Label("Plugins", systemImage: "puzzlepiece.extension.fill") }
-                    Toggle("Rapports visuels avec ChatGPT", isOn: $rapportsVisuels)
-                    NavigationLink("Connexion à ChatGPT") { OpenAISettingsView() }
-                    NavigationLink("Hermes sur llm-server") { HermesSettingsView() }
                     Stepper("Initiative \(initiative)", value: $initiative, in: 0...100, step: 5)
                     Stepper("Humour \(humour)", value: $humour, in: 0...100, step: 5)
                     Stepper("Curiosité \(curiosite)", value: $curiosite, in: 0...100, step: 5)
@@ -88,13 +29,22 @@ struct SettingsView: View {
                         curiosite = 35
                         critique = 85
                     }
+                    Toggle("Rapports visuels avec ChatGPT", isOn: $rapportsVisuels)
                 } header: {
-                    Text("Édith")
+                    Text("Personnalité")
                 } footer: {
-                    Text("Connecte ChatGPT, puis choisis Hermes comme moteur principal. Dis « Édith, fais-moi un rapport sur ChatGPT de ce que je regarde ». Une image des lunettes et la demande seront envoyées à ChatGPT, sans passer par Hermes. Le rapport reste dans l’historique local. Tu peux le partager ou le copier dans ChatGPT.")
+                    Text("L’initiative n’autorise ni captation ni notification. Les rapports ChatGPT restent soumis à leur consentement distinct.")
                 }
 
-                // Hardware Section
+                Section {
+                    Toggle("Mode sans réseau", isOn: $offline)
+                    Toggle("Mode privé", isOn: $prive)
+                } header: {
+                    Text("Vie privée")
+                } footer: {
+                    Text("Sans réseau coupe les sorties de l’app. Privé coupe la persistance facultative.")
+                }
+
                 Section {
                     NavigationLink {
                         GlassesSettingsView()
@@ -102,26 +52,20 @@ struct SettingsView: View {
                         HStack {
                             Label("Lunettes", systemImage: "eyeglasses")
                             Spacer()
-                            if glassesManager.isRegistered {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundColor(.green)
-                            } else {
-                                Image(systemName: "exclamationmark.circle.fill")
-                                    .foregroundColor(.orange)
-                            }
+                            Image(systemName: glassesManager.isRegistered ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                                .foregroundColor(glassesManager.isRegistered ? .green : .orange)
                         }
                     }
                 } header: {
-                    Text("Matériel")
+                    Text("Capteurs")
                 }
 
-                // Voice Section
                 Section {
                     NavigationLink {
                         VoiceSettingsView()
                     } label: {
                         HStack {
-                            Label("Commandes vocales", systemImage: "mic.fill")
+                            Label("Voix et session", systemImage: "mic.fill")
                             Spacer()
                             if settingsManager.settings.wakeWordEnabled {
                                 Text(settingsManager.settings.wakeWord)
@@ -136,32 +80,31 @@ struct SettingsView: View {
                     Text("Voix")
                 }
 
-                // Advanced Section
                 Section {
-                    NavigationLink {
-                        DocumentsSettingsView()
-                    } label: {
-                        Label("Mes documents", systemImage: "books.vertical")
+                    NavigationLink("Moteur d’IA") { AIBackendSettingsView() }
+                    NavigationLink("Recherche sur le Web") { WebSearchSettingsView() }
+                    NavigationLink("Connexion à ChatGPT") { OpenAISettingsView() }
+                    NavigationLink("Hermes sur llm-server") { HermesSettingsView() }
+                    if [.geminiLive, .openAI, .grok, .hermes, .localGemma].contains(settingsManager.settings.aiBackend) {
+                        NavigationLink("Instructions personnalisées") { AdditionalInstructionsView() }
                     }
-
-                    NavigationLink {
-                        TelemetrySettingsView()
-                    } label: {
-                        Label("Télémétrie", systemImage: "chart.line.uptrend.xyaxis")
+                    if settingsManager.settings.aiBackend == .geminiLive {
+                        NavigationLink("Mémoire Gemini") { MemoriesView() }
                     }
-
+                    NavigationLink("Documents") { DocumentsSettingsView() }
+                    NavigationLink("Télémétrie") { TelemetrySettingsView() }
                     Toggle(isOn: $settingsManager.settings.autoReconnect) {
                         Label("Reconnexion automatique", systemImage: "arrow.triangle.2.circlepath")
                     }
-
                     Toggle(isOn: $settingsManager.settings.showTranscripts) {
                         Label("Afficher les transcriptions", systemImage: "text.bubble")
                     }
                 } header: {
-                    Text("Options avancées")
+                    Text("Avancé")
+                } footer: {
+                    Text("Moteurs, adresses, clés, métriques et diagnostic restent ici. Aucun secret n’est recopié dans le résumé.")
                 }
 
-                // About Section
                 Section {
                     HStack {
                         Label("Version", systemImage: "info.circle")
@@ -169,11 +112,9 @@ struct SettingsView: View {
                         Text("\(Config.appVersion) (\(Config.buildNumber))")
                             .foregroundColor(.secondary)
                     }
-
                     Link(destination: URL(string: "https://github.com/rayl15/OpenVision")!) {
                         Label("Dépôt GitHub", systemImage: "link")
                     }
-
                     Link(destination: URL(string: "https://github.com/openclaw/openclaw")!) {
                         Label("Obtenir OpenClaw", systemImage: "arrow.up.right.square")
                     }
@@ -183,17 +124,8 @@ struct SettingsView: View {
                     Text("OpenVision est un logiciel libre sous licence MIT.")
                 }
             }
-            .navigationTitle("Réglages")
+            .navigationTitle("Préférences")
         }
-    }
-
-    // MARK: - Helpers
-
-    /// The first source the search cascade tries.
-    private var webSearchSummary: String {
-        if !settingsManager.settings.tavilyAPIKey.isEmpty { return "Tavily" }
-        if settingsManager.settings.keenableSearchEnabled { return "Keenable" }
-        return "DuckDuckGo"
     }
 }
 

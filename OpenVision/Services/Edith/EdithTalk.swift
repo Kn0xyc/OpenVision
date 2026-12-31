@@ -52,7 +52,7 @@ final class EdithTalk: ObservableObject {
         } else {
             return "Langue détectée : \(detected). Elle n’appartient pas à la paire \(name(source)) / \(name(target)). Je ne retraduis pas."
         }
-        let translated = await Self.translate(text, from: from, to: to)
+        let translated = await Self.translate(Self.applyGlossary(text), from: from, to: to)
         return "\(name(from)) vers \(name(to)). \(translated)"
     }
 
@@ -92,6 +92,25 @@ final class EdithTalk: ObservableObject {
 
     static func detectedLanguage(_ text: String) -> String {
         NLLanguageRecognizer.dominantLanguage(for: text)?.rawValue ?? "und"
+    }
+
+    static func rememberTerm(_ term: String, meaning: String) -> String {
+        let key = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = meaning.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard key.count >= 2, value.count >= 2 else { return "Précise le terme et son sens." }
+        var glossary = UserDefaults.standard.dictionary(forKey: "edith.glossary") as? [String: String] ?? [:]
+        glossary[key] = value
+        UserDefaults.standard.set(glossary, forKey: "edith.glossary")
+        return "Glossaire local : \(key) veut dire \(value)."
+    }
+
+    static func applyGlossary(_ text: String) -> String {
+        let glossary = UserDefaults.standard.dictionary(forKey: "edith.glossary") as? [String: String] ?? [:]
+        var value = text
+        for (term, meaning) in glossary where !term.isEmpty {
+            value = value.replacingOccurrences(of: term, with: "\(term) (\(meaning))", options: [.caseInsensitive])
+        }
+        return value
     }
 
     static func translate(_ text: String, from: String, to: String) async -> String {

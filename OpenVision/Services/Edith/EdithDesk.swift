@@ -210,6 +210,18 @@ final class EdithDesk: ObservableObject {
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: " ")
     }
 
+    nonisolated static func speakable(_ text: String) -> String {
+        var value = EdithReport.redact(text)
+        value = value.replacingOccurrences(of: #"```[\s\S]*?```"#, with: " ", options: .regularExpression)
+        value = value.replacingOccurrences(of: #"https?://\S+"#, with: "lien", options: .regularExpression)
+        value = value.replacingOccurrences(of: #"[*_`#>]{1,}"#, with: "", options: .regularExpression)
+        value = value.replacingOccurrences(of: #"\{[^{}]{0,240}\}"#, with: " ", options: .regularExpression)
+        value = value.replacingOccurrences(of: #"\p{Emoji_Presentation}"#, with: "", options: .regularExpression)
+        let cleaned = value.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "Réponse reçue, sans lecture brute des éléments techniques." : cleaned
+    }
+
     static func jpeg(_ data: Data, edge: CGFloat = 1600) -> Data? {
         guard let image = UIImage(data: data), image.size.width > 0 else { return nil }
         let ratio = min(1, edge / max(image.size.width, image.size.height))
@@ -272,17 +284,25 @@ final class EdithDesk: ObservableObject {
 
     func submit() async {
         guard !busy, !locked, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if UserDefaults.standard.bool(forKey: "edith.missionUncertain") {
+            message = "L’envoi précédent n’est pas confirmé. Je ne relance pas. Consulte l’état des missions."
+            return
+        }
         busy = true
         defer { busy = false }
         do {
             guard let job = try await request(method: "POST", prompt: draft) else { return }
             draft = ""
+            UserDefaults.standard.set(false, forKey: "edith.missionUncertain")
             var next = archive
             next.jobs.insert(job, at: 0)
             try persist(next)
             message = "Mission acceptée par le relais."
             await scheduleFollowup(job)
-        } catch { message = "Envoi ou suivi non confirmé. Vérifie le relais V3 avant de réessayer." }
+        } catch {
+            UserDefaults.standard.set(true, forKey: "edith.missionUncertain")
+            message = "Envoi ou suivi non confirmé. Je ne relance pas automatiquement."
+        }
     }
 
     func cancel(_ job: EdithJob) async {
@@ -333,21 +353,31 @@ final class EdithDesk: ObservableObject {
             let layout = NSLayoutManager()
             storage.addLayoutManager(layout)
             var index = 0
+            var pageNumber = 0
+            let footer: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10), .foregroundColor: UIColor.darkGray]
             while index < layout.numberOfGlyphs {
                 let box = NSTextContainer(size: area.size)
                 layout.addTextContainer(box)
                 let range = layout.glyphRange(for: box)
                 guard range.length > 0 else { break }
                 pdf.beginPage()
+                pageNumber += 1
                 layout.drawGlyphs(forGlyphRange: range, at: area.origin)
+                ("Page \(pageNumber) · Édith" as NSString).draw(at: CGPoint(x: 42, y: 812), withAttributes: footer)
                 index = NSMaxRange(range)
             }
             for (i, data) in images.enumerated() {
                 guard let image = UIImage(data: data) else { continue }
                 pdf.beginPage()
-                ("Vue \(i + 1)" as NSString).draw(at: CGPoint(x: 42, y: 25), withAttributes: [.foregroundColor: UIColor.black])
-                let ratio = min(area.width / image.size.width, area.height / image.size.height)
+                pageNumber += 1
+                ("Vue \(i + 1) · page \(pageNumber)" as NSString).draw(at: CGPoint(x: 42, y: 25), withAttributes: [.foregroundColor: UIColor.black])
+                let ratio = min(area.width / max(image.size.width, 1), area.height / max(image.size.height, 1))
                 image.draw(in: CGRect(x: 42, y: 54, width: image.size.width * ratio, height: image.size.height * ratio))
+                ("Page \(pageNumber) · Édith" as NSString).draw(at: CGPoint(x: 42, y: 812), withAttributes: footer)
+            }
+            if pageNumber == 0 {
+                pdf.beginPage()
+                ("Rapport vide. Aucun contenu n’a été inventé." as NSString).draw(at: CGPoint(x: 42, y: 54), withAttributes: [.foregroundColor: UIColor.black])
             }
         }
         try data.write(to: url, options: [.atomic, .completeFileProtection])

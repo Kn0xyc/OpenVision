@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 enum EdithHardware {
     @MainActor
@@ -43,12 +44,15 @@ enum EdithHardware {
         let glasses = GlassesManager.shared
         var parts = [
             glasses.isRegistered ? "Lunettes enregistrées." : "Premier démarrage ou lunettes non enregistrées.",
+            glasses.connectedDevice == nil ? "Aucune liaison Bluetooth active." : "Liaison appareil présente.",
             glasses.isStreaming ? "Flux caméra actif." : "Flux caméra inactif.",
-            glasses.pausedByWear ? "Vidéo en pause au retrait." : "Pas de pause au retrait en cours.",
-            glasses.hardware
+            glasses.pausedByWear ? "Lunettes retirées, vidéo en pause." : "Pas de pause au retrait en cours.",
+            glasses.hardware,
+            EdithPrivacy.offline ? "Mode sans réseau actif." : "Réseau de l’app autorisé selon les consentements.",
+            UIApplication.shared.applicationState == .active ? "App au premier plan." : "App hors premier plan ou verrouillée."
         ]
         if !glasses.powerAlert.isEmpty { parts.append(glasses.powerAlert) }
-        parts.append("Une seule session micro. Pas de capture téléphone cachée. Hey Meta n’est pas un réveil tiers.")
+        parts.append("Une seule session micro. Un appel, Siri ou un autre lecteur interrompt l’écoute. Pas de capture téléphone cachée. Hey Meta n’est pas un réveil tiers. Étui, extinction et arrêt forcé se confirment seulement sur l’appareil.")
         return parts.joined(separator: " ")
     }
 }

@@ -86,7 +86,11 @@ private final class EdithNoRedirect: NSObject, URLSessionTaskDelegate {
 @MainActor
 final class EdithRelay: ObservableObject {
     static let shared = EdithRelay()
-    private let session = URLSession(configuration: .ephemeral, delegate: EdithNoRedirect(), delegateQueue: nil)
+    private var session = URLSession(configuration: .ephemeral, delegate: EdithNoRedirect(), delegateQueue: nil)
+
+    func rebuildSessionForTests(_ configuration: URLSessionConfiguration) {
+        session = URLSession(configuration: configuration, delegate: EdithNoRedirect(), delegateQueue: nil)
+    }
     @Published private(set) var version = ""
     @Published private(set) var speech = false
     @Published private(set) var status = "Relais à vérifier"

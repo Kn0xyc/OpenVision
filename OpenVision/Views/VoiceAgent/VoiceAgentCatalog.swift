@@ -440,6 +440,29 @@ extension VoiceAgentViewModel {
             speakResponse(EdithHardware.spokenLifecycle())
             return true
         }
+        if key.hasPrefix("ajoute au glossaire") || key.contains("veut dire") && key.contains("glossaire") {
+            let payload = EdithPhrase.payload(original: original, after: ["ajoute au glossaire ", "Ajoute au glossaire "])
+            let parts = payload.components(separatedBy: " veut dire ")
+            if parts.count == 2 {
+                speakResponse(EdithTalk.rememberTerm(parts[0], meaning: parts[1]))
+            } else {
+                speakResponse("Dis le terme, puis « veut dire », puis le sens.")
+            }
+            return true
+        }
+        if key.contains("exporte la memoire serveur") || key.contains("exporte la mémoire serveur") {
+            if EdithPrivacy.offline {
+                speakResponse(EdithPrivacy.refuseRemote("L’export serveur"))
+                return true
+            }
+            do {
+                let text = try await EdithRelay.shared.display(.export)
+                speakResponse(text.lowercased().contains("jpeg") ? "Export serveur reçu. Les photos ne sont pas relues à voix haute." : String(text.prefix(280)))
+            } catch {
+                speakResponse("Export serveur non confirmé.")
+            }
+            return true
+        }
         if key.contains("oublie aussi la copie serveur") {
             if EdithPrivacy.offline {
                 speakResponse(EdithPrivacy.refuseRemote("L’effacement serveur"))
