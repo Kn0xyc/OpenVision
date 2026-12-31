@@ -590,6 +590,8 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertNil(CloudChat.inferenceFailure(from: ok))
         XCTAssertTrue(EdithDesk.spelled("AB12").contains("A B 1 2"))
         XCTAssertTrue(EdithDesk.spelled("").contains("Rien"))
+        XCTAssertFalse(EdithReport.redact("mot de passe: soleil").contains("soleil"))
+        XCTAssertTrue(EdithReport.redact("mot de passe: soleil").contains("masqué") || EdithReport.redact("mot de passe: soleil").contains("masque"))
     }
 
     func testReasoningUsesActualTurns() {

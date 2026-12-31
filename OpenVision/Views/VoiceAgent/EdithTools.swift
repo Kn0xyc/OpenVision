@@ -126,16 +126,20 @@ struct EdithToolDetail: View {
         case .geocode, .weather: location
         case .privacy:
             Section("Masquage par le relais") {
-                Text("Le texte original est envoyé à ton serveur. Ne saisis aucune clé ni aucun mot de passe. Relis le résultat avant de le partager.").font(.footnote)
+                Text("Les secrets reconnus sont masqués sur l’iPhone avant l’envoi. Relis le résultat avant de le partager.").font(.footnote)
                 TextField("Texte à vérifier", text: $input, axis: .vertical)
                 if !desk.lastRead.isEmpty { Button("Utiliser la dernière lecture") { input = desk.lastRead } }
                 Button("Masquer sur le serveur") { perform {
-                    let data = try await relay.call(.privacy, body: ["text": input])
+                    let local = EdithReport.redact(input)
+                    let data = try await relay.call(.privacy, body: ["text": local])
                     let result = try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
                     let obj = result as? [String: Any]
-                    guard let text = (result as? String) ?? (obj?["redacted"] as? String) ?? (obj?["text_redacted"] as? String) ?? (obj?["text"] as? String),
-                          text != input else { throw RelayProblem("Aucun masquage vérifiable. Vérifie ton texte.") }
-                    output = text
+                    guard let text = (result as? String) ?? (obj?["redacted"] as? String) ?? (obj?["text_redacted"] as? String) ?? (obj?["text"] as? String) else {
+                        throw RelayProblem("Aucun masquage vérifiable. Vérifie ton texte.")
+                    }
+                    let shown = EdithReport.redact(text)
+                    guard shown != input || local != input else { throw RelayProblem("Aucun masquage vérifiable. Vérifie ton texte.") }
+                    output = shown
                 } }.disabled(input.isEmpty)
             }
         case .suggestions:

@@ -49,6 +49,7 @@ final class CloudTTSService: ObservableObject {
                                  cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
             req.httpMethod = "POST"
             req.setValue("Bearer " + config.hermesAPIKey, forHTTPHeaderField: "Authorization")
+            req.setValue(HermesService.sessionKey, forHTTPHeaderField: "X-Hermes-Session-Key")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             let speed = UserDefaults.standard.object(forKey: "edith.piperSpeed") as? Double ?? 1.0
             let body: [String: Any] = ["text": text, "speed": min(1.18, max(0.82, speed))]

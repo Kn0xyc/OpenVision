@@ -42,7 +42,13 @@ struct EdithVoiceRequest {
         switch route {
         case .search:
             let data = try await relay.call(.search, body: ["query": value, "personal": false])
-            let results = try rows(data).prefix(3).compactMap { $0["title"] as? String }
+            let results = try rows(data).prefix(3).compactMap { row -> String? in
+                guard let title = row["title"] as? String, !title.isEmpty else { return nil }
+                let snippet = (row["snippet"] as? String) ?? (row["extrait"] as? String) ?? ""
+                let link = (row["url"] as? String) ?? (row["link"] as? String) ?? ""
+                let safeLink = link.hasPrefix("https://") ? link : ""
+                return [title, snippet, safeLink].filter { !$0.isEmpty }.joined(separator: " — ")
+            }
             return results.isEmpty ? "Aucun résultat." : results.joined(separator: ". ")
         case .weather, .geocode:
             let data = try await relay.call(.geocode, query: [URLQueryItem(name: "q", value: value)])

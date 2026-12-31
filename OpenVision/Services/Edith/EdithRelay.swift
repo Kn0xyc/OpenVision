@@ -93,6 +93,7 @@ final class EdithRelay: ObservableObject {
     }
     @Published private(set) var version = ""
     @Published private(set) var speech = false
+    @Published private(set) var memoryAnnounced = false
     @Published private(set) var status = "Relais à vérifier"
     @Published private(set) var suggestions = ""
     @Published private(set) var checking = false
@@ -119,6 +120,7 @@ final class EdithRelay: ObservableObject {
             verifiedBase = nil
             version = ""
             speech = false
+            memoryAnnounced = false
             suggestions = ""
             status = "Configure la clé mobile et l’adresse HTTPS dans Hermes."
             return
@@ -133,6 +135,7 @@ final class EdithRelay: ObservableObject {
                   HermesService.parseCapabilities(data) != nil else { throw RelayProblem("Relais non reconnu.") }
             version = obj["version"] as? String ?? ""
             speech = obj["speech"] as? String == "piper-fr"
+            memoryAnnounced = obj["memory"] != nil
             verifiedBase = address
             lastCheck = Date()
             status = available ? "Édith \(version) · " + (speech ? "Piper annoncé" : "Voix Apple")
@@ -144,6 +147,7 @@ final class EdithRelay: ObservableObject {
         } catch {
             verifiedBase = nil
             speech = false
+            memoryAnnounced = false
             suggestions = ""
             status = error.localizedDescription
         }

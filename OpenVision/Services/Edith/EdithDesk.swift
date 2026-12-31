@@ -276,7 +276,7 @@ final class EdithDesk: ObservableObject {
             request.httpBody = try JSONEncoder().encode(["prompt": prompt])
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await HermesService.lockedSession.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode
         if status == 404, let id { return EdithJob(id: id, status: "expired", result: "") }
         if status == 204 && method == "DELETE" { return nil }
@@ -454,7 +454,7 @@ extension EdithDesk {
             req.setValue(HermesService.sessionKey, forHTTPHeaderField: "X-Hermes-Session-Key")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
-            let (response, status) = try await URLSession.shared.data(for: req)
+            let (response, status) = try await HermesService.lockedSession.data(for: req)
             let code = (status as? HTTPURLResponse)?.statusCode ?? 0
             guard code == (method == "POST" ? 200 : 204) else { message = RelayProblem.http(code).reason; return }
             switch method {
