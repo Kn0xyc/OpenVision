@@ -4,6 +4,15 @@ import Vision
 import NaturalLanguage
 
 enum EdithGuide {
+    static func nextWeekday(_ name: String, from date: Date = Date()) -> Date? {
+        let map = ["dimanche": 1, "lundi": 2, "mardi": 3, "mercredi": 4, "jeudi": 5, "vendredi": 6, "samedi": 7]
+        guard let target = map[EdithDesk.normalize(name)] else { return nil }
+        let current = Calendar.current.component(.weekday, from: date)
+        var delta = target - current
+        if delta <= 0 { delta += 7 }
+        return Calendar.current.date(byAdding: .day, value: delta, to: date)
+    }
+
     static func pageNumber(_ raw: String) -> Int? {
         if let value = Int(raw) { return value }
         let words = [

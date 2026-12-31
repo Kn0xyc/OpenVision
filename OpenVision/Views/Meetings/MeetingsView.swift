@@ -40,6 +40,7 @@ struct MeetingsView: View {
                         Text(EdithScan.shared.pages.isEmpty ? "Aucun scan en cours" : "Scan : \(EdithScan.shared.pages.count) page(s)")
                         Text(EdithTalk.shared.pendingTimers.isEmpty ? "Aucun minuteur en attente d’accord" : "Minuteurs proposés : \(EdithTalk.shared.pendingTimers.count)")
                         Text(EdithLife.shared.walkActive ? "Balade en cours" : "Aucune balade en cours")
+                        Text(UserDefaults.standard.string(forKey: "edith.lastReport") ?? "Aucun rapport récent")
                     }
                 }
 

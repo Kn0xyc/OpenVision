@@ -179,7 +179,7 @@ extension VoiceAgentViewModel {
         }
         if key.contains("vaut le coup") || key.contains("moins chere") || key.contains("compare au kilo") || key.contains("valeur d occasion") || key.contains("note mon panier") {
             guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
-            speakResponse(EdithCatalog.priceRead(await EdithField.screenText(image)))
+            speakResponse(EdithCatalog.shared.rememberPrice(await EdithField.screenText(image)))
             return true
         }
         if key.contains("compatible avec le mien") {
@@ -364,6 +364,23 @@ extension VoiceAgentViewModel {
         }
         if key.contains("ou ai je gare") || key.contains("ramene moi a la voiture") || key.contains("gare la tesla") {
             speakResponse(EdithLife.shared.whereParked())
+            return true
+        }
+        if key.contains("prix de septembre") || key.contains("prix de ") {
+            let month = key.contains("septembre") ? "septembre" : ""
+            speakResponse(EdithCatalog.shared.priceHistory(month: month))
+            return true
+        }
+        if key.contains("guide moi pour le montage") || key.contains("guide le montage") {
+            speakResponse(EdithCatalog.shared.assemblyGuide())
+            return true
+        }
+        if key.contains("chasse au tresor") || key.contains("commence la chasse") {
+            speakResponse(EdithCatalog.shared.startTreasure())
+            return true
+        }
+        if key.contains("objet suivant de la chasse") || key == "trouve suivante" {
+            speakResponse(EdithCatalog.shared.nextTreasure())
             return true
         }
         if key.contains("quel etait ce vin") || key.contains("ce canape") || key.contains("ou avons nous vu") || key.contains("cette place la derniere") {

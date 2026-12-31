@@ -23,6 +23,9 @@ final class EdithCatalog: ObservableObject {
     var suitcaseDays: Int?
     var suitcaseOccasion = ""
     var lastWeekendChoice = UserDefaults.standard.string(forKey: "edith.weekend.last") ?? ""
+    var priceNotes: [String] = UserDefaults.standard.stringArray(forKey: "edith.prices") ?? []
+    var treasure: [String] = []
+    var treasureIndex = 0
 
     private init() {
         kitchenSteps = UserDefaults.standard.stringArray(forKey: "edith.kitchen.steps") ?? []
@@ -112,6 +115,48 @@ final class EdithCatalog: ObservableObject {
             return "Aucun prix lisible. Je n’invente ni tarif, ni promotion, ni valeur d’occasion."
         }
         return "Prix lu : \(text[match]). Ce n’est pas une comparaison au kilo ni une offre constatée ailleurs."
+    }
+
+    func rememberPrice(_ text: String) -> String {
+        let spoken = Self.priceRead(text)
+        guard spoken.hasPrefix("Prix lu") else { return spoken }
+        let line = "\(Date().formatted(date: .numeric, time: .omitted)) · \(spoken)"
+        priceNotes.insert(line, at: 0)
+        if priceNotes.count > 20 { priceNotes = Array(priceNotes.prefix(20)) }
+        UserDefaults.standard.set(priceNotes, forKey: "edith.prices")
+        return spoken + " Note locale conservée. Aucune veille automatique."
+    }
+
+    func priceHistory(month: String) -> String {
+        let hits = priceNotes.filter { EdithDesk.normalize($0).contains(EdithDesk.normalize(month)) || month.isEmpty }
+        if hits.isEmpty { return "Aucun prix conservé pour cette demande. Je n’invente pas un tarif ancien." }
+        return "Prix locaux : " + hits.prefix(4).joined(separator: " ; ")
+    }
+
+    func startTreasure() -> String {
+        let objects = EdithMemory.shared.sightings.prefix(3).flatMap(\.objects).filter { !$0.isEmpty }
+        guard objects.count >= 2 else { return "Il faut au moins deux objets déjà mémorisés. Je n’invente pas une chasse." }
+        treasure = Array(objects.prefix(3))
+        treasureIndex = 0
+        return "Chasse locale : retrouve \(treasure[0]). Indices issus de tes souvenirs, sans badge."
+    }
+
+    func nextTreasure() -> String {
+        guard !treasure.isEmpty else { return "Aucune chasse en cours." }
+        treasureIndex += 1
+        if treasureIndex >= treasure.count {
+            treasure = []
+            return "Chasse terminée. Aucun point ni badge."
+        }
+        return "Ensuite : \(treasure[treasureIndex])."
+    }
+
+    func assemblyGuide() -> String {
+        let source = EdithDesk.shared.lastRead
+        guard !source.isEmpty else { return "Aucune notice lue. Importe ou lis le document de montage." }
+        let steps = Self.cookingSteps(from: source)
+        if steps.isEmpty { return "Notice lue, mais aucune étape numérotée. " + String(source.prefix(160)) }
+        return "Montage, étape 1 sur \(steps.count) : \(steps[0]). Dis « Passe au point suivant »."
     }
 
     static func fitCheck(original: String) -> String {

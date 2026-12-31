@@ -166,6 +166,7 @@ final class EdithRelay: ObservableObject {
         }
         let (data, response) = try await session.data(for: req)
         guard root == base, token == SettingsManager.shared.settings.hermesAPIKey else { throw CancellationError() }
+        if EdithPrivacy.offline { throw RelayProblem(EdithPrivacy.refuseRemote("Le relais")) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(status) else { throw RelayProblem.http(status) }
         guard data.count <= 12 * 1024 * 1024 else { throw RelayProblem("Réponse trop lourde.") }
@@ -181,7 +182,24 @@ final class EdithRelay: ObservableObject {
             guard route == .documents, Self.validID(document) else { throw RelayProblem("Identifiant de document invalide.") }
             path += "/" + document
         } else if delete { throw RelayProblem("Document manquant.") }
-        return try await request(path, method: delete ? "DELETE" : (body == nil ? "GET" : "POST"), body: body, query: query)
+        let data = try await request(path, method: delete ? "DELETE" : (body == nil ? "GET" : "POST"), body: body, query: query)
+        guard EdithPlugins.shared.enabled(route) else { throw RelayProblem("Outil désactivé pendant la requête. Résultat ignoré.") }
+        return data
+    }
+
+    nonisolated static func spokenHTTP(_ status: Int) -> String {
+        switch status {
+        case 400: return "Requête refusée (400)."
+        case 401: return "Clé mobile refusée (401)."
+        case 403: return "Accès refusé (403). Aucune retransmission."
+        case 404: return "Route absente (404)."
+        case 409: return "Conflit (409)."
+        case 413: return "Contenu trop lourd (413)."
+        case 415: return "Format refusé (415)."
+        case 429: return "Trop de demandes (429). Réessaie plus tard."
+        case 502, 503: return "Relais indisponible (\(status))."
+        default: return "Erreur relais \(status)."
+        }
     }
 
     nonisolated static func validID(_ id: String) -> Bool {

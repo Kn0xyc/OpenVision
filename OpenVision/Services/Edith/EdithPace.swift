@@ -10,6 +10,8 @@ final class EdithPace: NSObject, CLLocationManagerDelegate {
     private var nextKilometer = 1000.0
     private var announce: ((String) -> Void)?
     private(set) var active = false
+    private var chronoStart: Date?
+    private var laps: [TimeInterval] = []
 
     private override init() {
         super.init()
@@ -32,6 +34,26 @@ final class EdithPace: NSObject, CLLocationManagerDelegate {
         active = true
         manager.startUpdatingLocation()
         return "Suivi d’allure démarré. Les pauses sont exclues. Dis « Arrête l’allure » pour stopper. Aucun suivi permanent."
+    }
+
+    func startChrono() -> String {
+        chronoStart = Date()
+        laps = []
+        return "Chronomètre démarré. Dis « Temps intermédiaire » ou « Arrête le chrono »."
+    }
+
+    func lap() -> String {
+        guard let chronoStart else { return "Aucun chronomètre en cours." }
+        let elapsed = Date().timeIntervalSince(chronoStart)
+        laps.append(elapsed)
+        return "Intermédiaire \(laps.count) : \(Int(elapsed)) secondes."
+    }
+
+    func stopChrono() -> String {
+        guard let chronoStart else { return "Aucun chronomètre en cours." }
+        let elapsed = Int(Date().timeIntervalSince(chronoStart))
+        self.chronoStart = nil
+        return "Chronomètre arrêté à \(elapsed) secondes. \(laps.count) intermédiaire(s)."
     }
 
     func stop() -> String {

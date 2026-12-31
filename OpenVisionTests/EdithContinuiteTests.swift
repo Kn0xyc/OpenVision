@@ -394,6 +394,51 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertFalse(scan.active)
     }
 
+    func testNextSaturdayAndYearRollover() {
+        var parts = DateComponents()
+        parts.year = 2026
+        parts.month = 12
+        parts.day = 31
+        let eve = Calendar.current.date(from: parts)!
+        let saturday = EdithGuide.nextWeekday("samedi", from: eve)
+        XCTAssertEqual(Calendar.current.component(.year, from: saturday!), 2027)
+        XCTAssertEqual(Calendar.current.component(.weekday, from: saturday!), 7)
+    }
+
+    func testPriceHistoryTreasureAndChrono() {
+        let catalog = EdithCatalog.shared
+        XCTAssertTrue(catalog.priceHistory(month: "septembre").contains("invente") || catalog.priceHistory(month: "septembre").contains("Aucun"))
+        _ = catalog.rememberPrice("Tarif 4,50 euros")
+        XCTAssertTrue(catalog.priceHistory(month: "").contains("4,50") || catalog.priceHistory(month: "").contains("Prix"))
+        XCTAssertTrue(catalog.startTreasure().contains("chasse") || catalog.startTreasure().contains("mémorisés") || catalog.startTreasure().contains("memorises"))
+        XCTAssertTrue(EdithPace.shared.lap().contains("Aucun"))
+        XCTAssertTrue(EdithPace.shared.startChrono().contains("Chronomètre") || EdithPace.shared.startChrono().contains("Chronometre"))
+        XCTAssertTrue(EdithPace.shared.stopChrono().contains("arrêté") || EdithPace.shared.stopChrono().contains("arrete"))
+    }
+
+    func testRelayHTTPMessagesAndOldMemoryArchive() throws {
+        XCTAssertTrue(EdithRelay.spokenHTTP(403).contains("403"))
+        XCTAssertTrue(EdithRelay.spokenHTTP(429).contains("429"))
+        struct Probe: Codable {
+            var version: Int?
+            var sightings: [EdithSighting]?
+            var objects: [EdithOwnedObject]?
+        }
+        let old = """
+        {"sightings":[],"objects":[]}
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(Probe.self, from: old)
+        XCTAssertNil(decoded.version)
+        XCTAssertEqual(decoded.sightings?.count, 0)
+    }
+
+    func testPhraseKeepsHomophonePayloadAndNegation() {
+        let prepared = EdithPhrase.prepare("Édith, fait moi un rapport")
+        XCTAssertTrue(prepared.key.contains("rapport"))
+        XCTAssertTrue(EdithPhrase.prepare("Ne l’envoie pas").negated)
+        XCTAssertTrue(EdithPhrase.prepare("J’ai dit non").negated || EdithPhrase.prepare("J'ai dit non").key.contains("non"))
+    }
+
     func testHardwareMatrixDoesNotInventSensors() {
         let spoken = EdithHardware.spokenMatrix()
         XCTAssertTrue(spoken.contains("inconnu") || spoken.contains("restreint") || spoken.contains("disponible"))

@@ -16,6 +16,7 @@ struct EdithPluginCatalogue: View {
     @AppStorage("edith.pcm") private var pcm = false
     @State private var filter = ""
     @State private var activeOnly = false
+    @AppStorage("edith.plugin.favorites") private var favorites = ""
     @State private var adding = false
     @State private var phrase = ""
     @State private var name = ""
@@ -73,6 +74,13 @@ struct EdithPluginCatalogue: View {
             Section {
                 TextField("Rechercher un plugin", text: $filter)
                 Toggle("Actifs uniquement", isOn: $activeOnly)
+                if !favorites.isEmpty {
+                    Text("Favoris : \(favorites)")
+                        .font(.footnote)
+                }
+                Button(favorites.contains("Lecture") ? "Retirer Lecture des favoris" : "Ajouter Lecture aux favoris") {
+                    favorites = favorites.contains("Lecture") ? "" : "Lecture"
+                }
                 Text("Ces réglages contrôlent les actions d’Édith sur cet iPhone. Ils ne modifient pas les services du serveur ni tes comptes.").font(.footnote).foregroundStyle(.secondary)
             }
             if matches("Tesla automobile voiture", plugins.tesla) {

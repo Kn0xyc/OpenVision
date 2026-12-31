@@ -921,6 +921,18 @@ extension VoiceAgentViewModel {
             speakResponse("Be My Eyes dépend de l’éligibilité et de l’app native. Édith n’appelle pas un bénévole comme support informatique.")
             return true
         }
+        if key.contains("lance le chrono") || key.contains("demarre le chrono") || key.contains("lance le chronometre") {
+            speakResponse(EdithPace.shared.startChrono())
+            return true
+        }
+        if key.contains("temps intermediaire") {
+            speakResponse(EdithPace.shared.lap())
+            return true
+        }
+        if key.contains("arrete le chrono") || key.contains("arrete le chronometre") {
+            speakResponse(EdithPace.shared.stopChrono())
+            return true
+        }
         if key.contains("donne mon allure") {
             speakResponse(EdithPace.shared.start { [weak self] text in self?.speakResponse(text) })
             return true

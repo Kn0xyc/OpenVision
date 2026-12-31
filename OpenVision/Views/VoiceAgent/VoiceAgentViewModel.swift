@@ -1161,6 +1161,7 @@ final class VoiceAgentViewModel: ObservableObject {
 
     private func finishReport(_ text: String, facts: [EdithFacts], spokenPrefix: String) {
         setReport(text, images: reportWithPhotos ? facts.map(\.jpeg) : [])
+        UserDefaults.standard.set("Rapport du \(Date().formatted(date: .numeric, time: .shortened))", forKey: "edith.lastReport")
         afficherRapport = true
         let oral = EdithReport.oral(text)
         speakResponse(spokenPrefix + (oral.isEmpty ? String(text.prefix(280)) : oral) + " Dis « Lis le rapport » pour le détail. Rapport prêt. Dis si tu veux le classer.")
@@ -3214,6 +3215,10 @@ extension VoiceAgentViewModel {
         agentState = .thinking
         do {
             let reply = try await request.run()
+            if !EdithPlugins.shared.enabled(request.route) {
+                if isSessionActive && turn == edithTurn { speakResponse("Le plugin a été coupé pendant la requête. Le résultat distant n’est pas restitué.") }
+                return true
+            }
             if isSessionActive && turn == edithTurn { speakResponse(String(reply.prefix(750))) }
         } catch {
             if isSessionActive && turn == edithTurn { speakResponse(error.localizedDescription) }
