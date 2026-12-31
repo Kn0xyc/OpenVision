@@ -548,6 +548,7 @@ final class EdithContinuiteTests: XCTestCase {
         catalog.basket = previousBasket
         UserDefaults.standard.set(previousBasket, forKey: "edith.basket")
         XCTAssertTrue(EdithMemory.shared.correctLatest("").contains("correction") || EdithMemory.shared.correctLatest("").contains("invente"))
+        XCTAssertTrue(EdithMemory.shared.correct(UUID(), text: "lampe bleue").contains("introuvable") || EdithMemory.shared.correct(UUID(), text: "lampe bleue").contains("Aucun"))
     }
 
     func testPriceHistoryKeepsMonthAndPeopleCountPrefersTarget() {

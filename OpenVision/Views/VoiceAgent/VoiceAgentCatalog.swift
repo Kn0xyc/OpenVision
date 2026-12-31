@@ -250,8 +250,12 @@ extension VoiceAgentViewModel {
                 speakResponse("Mode privé. Le rangement n’est pas mémorisé.")
                 return true
             }
-            try? EdithMemory.shared.rememberSighting(place: box, objects: EdithMemory.inventoryObjects(labels: facts.labels, text: facts.text), text: facts.text, jpeg: image)
-            speakResponse("Rangement noté dans \(box). Ce n’est pas une position actuelle garantie.")
+            do {
+                try EdithMemory.shared.rememberSighting(place: box, objects: EdithMemory.inventoryObjects(labels: facts.labels, text: facts.text), text: facts.text, jpeg: image)
+                speakResponse("Rangement noté dans \(box). Ce n’est pas une position actuelle garantie.")
+            } catch {
+                speakResponse("Rangement non enregistré. Déverrouille l’iPhone.")
+            }
             return true
         }
         if key.contains("ou sont mes") || key.contains("laisse dans cette chambre") {

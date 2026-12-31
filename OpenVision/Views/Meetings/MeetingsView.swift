@@ -29,18 +29,55 @@ struct MeetingsView: View {
                 if !isSearching {
                     Section { recorderCard }
                     if !openActionItems.isEmpty { actionItemsSection }
-                    Section("Édith") {
-                        Text(EdithLife.shared.albumActive ? (EdithLife.shared.albumPaused ? "Album en pause" : "Album en cours") : "Aucun album en cours")
-                        Text(EdithLife.shared.pendingAlbum.isEmpty ? "Aucun album en attente d’accord" : "Album proposé : \(EdithLife.shared.pendingAlbum.count) photo(s), non publié")
-                        Text(EdithCatalog.shared.kitchenSteps.isEmpty ? "Aucune étape de cuisine" : "Cuisine : étape \(EdithCatalog.shared.kitchenIndex + 1) sur \(EdithCatalog.shared.kitchenSteps.count)")
-                        Text(EdithAutomations.shared.spokenList())
-                            .font(.footnote)
-                        Text(EdithCatalog.shared.suitcaseItems.isEmpty ? "Valise vide" : "Valise : " + EdithCatalog.shared.suitcaseItems.joined(separator: ", "))
-                            .font(.footnote)
-                        Text(EdithScan.shared.pages.isEmpty ? "Aucun scan en cours" : "Scan : \(EdithScan.shared.pages.count) page(s)")
-                        Text(EdithTalk.shared.pendingTimers.isEmpty ? "Aucun minuteur en attente d’accord" : "Minuteurs proposés : \(EdithTalk.shared.pendingTimers.count)")
-                        Text(EdithLife.shared.walkActive ? "Balade en cours" : "Aucune balade en cours")
-                        Text(UserDefaults.standard.string(forKey: "edith.lastReport") ?? "Aucun rapport récent")
+                    TimelineView(.periodic(from: .now, by: 2)) { _ in
+                      Group {
+                        Section("En cours") {
+                            Text(EdithLife.shared.albumActive ? (EdithLife.shared.albumPaused ? "Album en pause" : "Album en cours") : "Aucun album en cours")
+                            if EdithLife.shared.albumActive {
+                                Button("Arrêter l’album") { EdithLife.shared.stopAlbum(clearFrames: false) }
+                            }
+                            Text(EdithScan.shared.active ? "Scan : \(EdithScan.shared.pages.count) page(s)" : "Aucun scan en cours")
+                            if EdithScan.shared.active {
+                                Button("Annuler le scan", role: .destructive) { _ = EdithScan.shared.cancel() }
+                            }
+                            Text(EdithLife.shared.walkActive ? "Balade en cours" : "Aucune balade en cours")
+                            if EdithLife.shared.walkActive {
+                                Button("Arrêter la balade") { EdithLife.shared.walkActive = false }
+                            }
+                            if !EdithCatalog.shared.kitchenSteps.isEmpty {
+                                Text("Cuisine : étape \(EdithCatalog.shared.kitchenIndex + 1) sur \(EdithCatalog.shared.kitchenSteps.count)")
+                                Button("Reprendre la cuisine") {
+                                    EdithCatalog.shared.kitchenIndex = min(EdithCatalog.shared.kitchenIndex, EdithCatalog.shared.kitchenSteps.count - 1)
+                                }
+                                Button("Annuler la cuisine", role: .destructive) { EdithCatalog.shared.cancelKitchen() }
+                            } else {
+                                Text("Aucune étape de cuisine")
+                            }
+                        }
+                        Section("En attente d’accord") {
+                            Text(EdithLife.shared.pendingAlbum.isEmpty ? "Aucun album en attente" : "Album proposé : \(EdithLife.shared.pendingAlbum.count) photo(s), non publié")
+                            if !EdithLife.shared.pendingAlbum.isEmpty {
+                                Button("Annuler l’album proposé", role: .destructive) { EdithLife.shared.pendingAlbum = [] }
+                            }
+                            Text(EdithTalk.shared.pendingTimers.isEmpty ? "Aucun minuteur proposé" : "Minuteurs proposés : \(EdithTalk.shared.pendingTimers.count)")
+                            if !EdithTalk.shared.pendingTimers.isEmpty {
+                                Button("Annuler les minuteurs", role: .destructive) { EdithTalk.shared.pendingTimers = [] }
+                            }
+                            Text(EdithCatalog.shared.suitcaseItems.isEmpty ? "Valise vide" : "Valise : " + EdithCatalog.shared.suitcaseItems.joined(separator: ", "))
+                                .font(.footnote)
+                            Text(EdithAutomations.shared.spokenList()).font(.footnote)
+                        }
+                        Section("Terminé ou échec") {
+                            if let report = UserDefaults.standard.string(forKey: "edith.lastReport") {
+                                Text(report)
+                                Text("Preuve : date du dernier rapport local. Le PDF se rouvre depuis l’écran Édith.")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            } else {
+                                Text("Aucun rapport récent")
+                            }
+                        }
+                      }
                     }
                 }
 

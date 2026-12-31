@@ -2861,6 +2861,13 @@ final class VoiceAgentViewModel: ObservableObject {
     }
 
     /// Speak AI response via TTS
+    func silenceSpeech() {
+        ttsService.stop()
+        NeuralSpeech.stopAll()
+        audioPlayback.stop()
+        ttsStreaming = false
+    }
+
     func speakResponse(_ text: String) {
         guard !text.isEmpty else { return }
         lastSpeech = text

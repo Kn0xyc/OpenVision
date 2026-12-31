@@ -8,6 +8,8 @@ struct EdithMemoryHome: View {
     @State private var recentOnly = false
     @State private var photoOnly = false
     @State private var placeFilter = ""
+    @State private var correction = ""
+    @State private var correctionNote = ""
 
     private var places: [String] {
         Array(Set(memory.sightings.map(\.place).filter { !$0.isEmpty })).sorted()
@@ -44,6 +46,18 @@ struct EdithMemoryHome: View {
                                 Text("Tous les lieux").tag("")
                                 ForEach(places, id: \.self) { place in
                                     Text(place).tag(place)
+                                }
+                            }
+                        }
+                        if !EdithLife.prive {
+                            Section("Correction") {
+                                TextField("Corriger le dernier souvenir", text: $correction)
+                                Button("Enregistrer la correction") {
+                                    correctionNote = EdithMemory.shared.correctLatest(correction)
+                                    if correctionNote.contains("corrigé") { correction = "" }
+                                }
+                                if !correctionNote.isEmpty {
+                                    Text(correctionNote).font(.caption).foregroundColor(.secondary)
                                 }
                             }
                         }

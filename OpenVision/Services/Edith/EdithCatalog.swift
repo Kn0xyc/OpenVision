@@ -395,6 +395,12 @@ final class EdithCatalog: ObservableObject {
         persistKitchen()
     }
 
+    func cancelKitchen() {
+        kitchenSteps = []
+        kitchenIndex = 0
+        persistKitchen()
+    }
+
     func spokenKitchenStep() -> String? {
         guard !kitchenSteps.isEmpty else { return nil }
         let index = min(kitchenIndex, kitchenSteps.count - 1)
@@ -522,8 +528,13 @@ final class EdithCatalog: ObservableObject {
         let line = text.isEmpty ? "Découverte sans détail" : text
         if EdithLife.prive { return "Mode privé. La découverte n’est pas gardée." }
         discoveries.insert(line, at: 0)
-        try? EdithDesk.shared.remember("Découverte : \(line)")
-        return "Découverte gardée localement. Aucun badge."
+        do {
+            try EdithDesk.shared.remember("Découverte : \(line)")
+            return "Découverte gardée localement. Aucun badge."
+        } catch {
+            discoveries.removeFirst()
+            return "Découverte non enregistrée. Déverrouille l’iPhone."
+        }
     }
 
     func teach(from labels: String, text: String) -> String {

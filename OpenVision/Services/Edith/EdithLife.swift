@@ -678,7 +678,11 @@ final class EdithLife: ObservableObject {
         let label = place ?? "lieu non précisé"
         parked = (Date(), label)
         if !EdithLife.prive {
-            try? EdithDesk.shared.remember("Stationnement : \(label)")
+            do {
+                try EdithDesk.shared.remember("Stationnement : \(label)")
+            } catch {
+                return "Stationnement gardé pour cette session seulement. La note n’a pas été enregistrée."
+            }
         }
         return "Stationnement noté localement : \(label). Aucune coordonnée n’est partagée."
     }

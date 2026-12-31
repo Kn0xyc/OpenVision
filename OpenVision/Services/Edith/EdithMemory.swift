@@ -139,16 +139,20 @@ final class EdithMemory: ObservableObject {
     }
 
     func correctLatest(_ text: String) -> String {
+        guard let id = archive.sightings.first?.id else { return "Aucun souvenir visuel à corriger." }
+        return correct(id, text: text)
+    }
+
+    func correct(_ id: UUID, text: String) -> String {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return "Dis la correction. Je n’invente pas le souvenir." }
-        guard var latest = archive.sightings.first else { return "Aucun souvenir visuel à corriger." }
+        guard let index = archive.sightings.firstIndex(where: { $0.id == id }) else { return "Souvenir introuvable." }
         var next = archive
-        latest.text = clean
-        latest.source = "correction vocale"
-        next.sightings[0] = latest
+        next.sightings[index].text = clean
+        next.sightings[index].source = "correction"
         do {
             try persist(next)
-            return "Souvenir corrigé le \(latest.date.formatted(date: .numeric, time: .shortened)). La photo d’origine est conservée."
+            return "Souvenir corrigé. La photo d’origine est conservée."
         } catch {
             return "Correction non enregistrée. Déverrouille l’iPhone."
         }

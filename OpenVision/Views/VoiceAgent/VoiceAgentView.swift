@@ -257,6 +257,10 @@ struct VoiceAgentView: View {
             Button { viewModel.openDesk(.home) } label: {
                 Image(systemName: "square.grid.2x2.fill").foregroundStyle(.green).padding(6)
             }.accessibilityLabel("Espace Édith")
+            Button("Silence") { viewModel.silenceSpeech() }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .accessibilityLabel("Silence")
             if !viewModel.rapportEdith.isEmpty {
                 Button { viewModel.afficherRapport = true } label: {
                     Image(systemName: "doc.text.magnifyingglass").foregroundStyle(.white)
