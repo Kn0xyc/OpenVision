@@ -445,7 +445,13 @@ extension VoiceAgentViewModel {
                 speakResponse(EdithPrivacy.refuseRemote("L’effacement serveur"))
                 return true
             }
-            speakResponse("Indique le souvenir serveur à effacer. Tant que le relais n’a pas confirmé 204, la copie serveur n’est pas considérée comme effacée.")
+            let id = original.split(whereSeparator: { !$0.isHexDigit && $0 != "-" }).map(String.init).first(where: { $0.count >= 32 })
+            guard let id else {
+                speakResponse("Indique l’identifiant du souvenir serveur. Tant que le relais n’a pas confirmé 204, la copie n’est pas considérée comme effacée.")
+                return true
+            }
+            await EdithDesk.shared.memory("DELETE", deleteID: id)
+            speakResponse(EdithDesk.shared.message.contains("supprim") ? EdithDesk.shared.message : "Effacement serveur non confirmé. \(EdithDesk.shared.message)")
             return true
         }
         if key.contains("lis mes statistiques") {
