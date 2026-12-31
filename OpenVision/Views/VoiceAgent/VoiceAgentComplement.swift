@@ -12,6 +12,7 @@ extension VoiceAgentViewModel {
         captionOriginal = ""
         captionTranslated = ""
         if EdithPace.shared.active { _ = EdithPace.shared.stop() }
+        if EdithLife.shared.albumActive { EdithLife.shared.stopAlbum(clearFrames: false) }
     }
 
     func handleInterpreterTurn(_ command: String, prepared: EdithPhrase.Prepared) async -> Bool {
@@ -590,13 +591,28 @@ extension VoiceAgentViewModel {
             speakResponse("Étape \(EdithCatalog.shared.kitchenIndex + 1) sur \(steps.count). \(steps[EdithCatalog.shared.kitchenIndex])")
             return true
         }
-        if key.contains("garde les meilleurs moments") || key.contains("quinze minutes") && key.contains("moments") {
-            EdithLife.shared.albumActive = true
-            EdithLife.shared.albumPaused = false
-            EdithLife.shared.albumUntil = Date().addingTimeInterval(15 * 60)
-            EdithLife.shared.albumFrames = []
+        if key.contains("garde les meilleurs moments") || (key.contains("minutes") && key.contains("moments")) || key.contains("immortalise") {
+            let minutes = EdithLife.minutes(in: key) ?? 15
+            EdithLife.shared.startAlbum(minutes: minutes)
             startAlbumCapture()
-            speakResponse("Session album de quinze minutes. Les capteurs visuels suivent le flux des lunettes. Dis « Pause », « Reprends » ou « Termine et propose un album ».")
+            speakResponse("Session album de \(minutes) minutes. Les capteurs visuels suivent le flux des lunettes. Dis « Pause », « Reprends », « Termine » ou « Termine et propose un album ».")
+            return true
+        }
+        if ["termine", "termine l album", "arrete l album"].contains(key), EdithLife.shared.albumActive || !EdithLife.shared.albumFrames.isEmpty {
+            EdithLife.shared.stopAlbum(clearFrames: false)
+            speakResponse("Capture album arrêtée. \(EdithLife.shared.albumFrames.count) instant(s) conservé(s) en session. Dis « Propose un album ».")
+            return true
+        }
+        if key.contains("utilise les souvenirs") {
+            let count = EdithLife.photoCount(in: key) ?? 5
+            speakResponse(EdithLife.shared.proposeAlbum(count: count, source: "souvenirs"))
+            return true
+        }
+        if key.contains("utilise les photos autorisees") {
+            let photos = await EdithLife.recentPhotos()
+            EdithLife.shared.albumFrames = photos.map { (Date(), $0, EdithQuality.assess($0).sharpness) }
+            let count = EdithLife.photoCount(in: key) ?? 5
+            speakResponse(photos.isEmpty ? "Photos non autorisées ou absentes. Aucune source n’est inventée." : EdithLife.shared.proposeAlbum(count: count, source: "session"))
             return true
         }
         if key == "pause", EdithLife.shared.albumActive {
@@ -610,21 +626,23 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("propose un album") || key.contains("termine et propose") {
-            if EdithLife.shared.albumFrames.isEmpty {
-                let photos = await EdithLife.recentPhotos()
-                for jpeg in photos {
-                    EdithLife.shared.albumFrames.append((Date(), jpeg, EdithQuality.assess(jpeg).sharpness))
-                }
-            }
-            speakResponse(EdithLife.shared.proposeAlbum())
+            EdithLife.shared.stopAlbum(clearFrames: false)
+            let count = EdithLife.photoCount(in: key) ?? 5
+            speakResponse(EdithLife.shared.proposeAlbum(count: count, source: "session"))
             return true
         }
-        if key.contains("retire la troisieme") && key.contains("film") {
-            _ = EdithLife.shared.dropAlbumItem(2)
+        if key.contains("retire la") && key.contains("film") {
+            if let index = EdithLife.dropIndex(in: key) {
+                speakResponse(EdithLife.shared.dropAlbumItem(index))
+            }
             return await makeFilmFromPending()
         }
-        if key.contains("retire la troisieme") {
-            speakResponse(EdithLife.shared.dropAlbumItem(2))
+        if (key.contains("retire la") || key.contains("retire le")), !key.contains("derniere"), !EdithLife.shared.pendingAlbum.isEmpty {
+            guard let index = EdithLife.dropIndex(in: key) else {
+                speakResponse("Précise la photo à retirer, par exemple la première ou la neuvième.")
+                return true
+            }
+            speakResponse(EdithLife.shared.dropAlbumItem(index))
             return true
         }
         if key == "garde cet album" {
@@ -634,8 +652,12 @@ extension VoiceAgentViewModel {
         if key.contains("fais un petit film") || key == "fais un petit film" {
             return await makeFilmFromPending()
         }
-        if key.contains("quarante minutes") || key.contains("surprends moi") || key.contains("organise une balade") {
-            speakResponse(await EdithLife.shared.walkIdeas(minutes: key.contains("trente") ? 30 : 40))
+        if key.contains("minutes") && (key.contains("balade") || key.contains("surprends") || key.contains("organise")) || key.contains("surprends moi") || key.contains("organise une balade") {
+            guard let minutes = EdithLife.minutes(in: key) else {
+                speakResponse("Combien de minutes as-tu, aller-retour compris ? Dis par exemple 12, 30, 40 ou 55.")
+                return true
+            }
+            speakResponse(await EdithLife.shared.walkIdeas(minutes: minutes))
             return true
         }
         if key.contains("retiens ce restaurant") {
@@ -690,12 +712,21 @@ extension VoiceAgentViewModel {
         let task = Task { [weak self] in
             while let self, !Task.isCancelled, EdithLife.shared.albumActive {
                 if let until = EdithLife.shared.albumUntil, Date() > until {
-                    EdithLife.shared.albumActive = false
-                    self.speakResponse("Les quinze minutes sont écoulées. Dis « Termine et propose un album ».")
+                    EdithLife.shared.stopAlbum(clearFrames: false)
+                    self.speakResponse("La durée de session est écoulée. Dis « Propose un album ».")
                     return
                 }
-                if !EdithLife.shared.albumPaused, let frame = await self.detailedFrame() {
-                    EdithLife.shared.noteAlbumFrame(frame)
+                if !EdithLife.shared.albumPaused {
+                    if let frame = await self.detailedFrame() {
+                        EdithLife.shared.noteAlbumFrame(frame)
+                    } else {
+                        EdithLife.shared.albumMisses += 1
+                        if EdithLife.shared.albumMisses >= 3 {
+                            EdithLife.shared.stopAlbum(clearFrames: false)
+                            self.speakResponse("Capture album arrêtée : plus de vue autorisée. Les instants déjà pris restent en session.")
+                            return
+                        }
+                    }
                 }
                 try? await Task.sleep(nanoseconds: 8_000_000_000)
             }
@@ -1052,13 +1083,10 @@ extension VoiceAgentViewModel {
     private func makeFilmFromPending() async -> Bool {
         var frames = EdithLife.shared.pendingAlbum
         if frames.count < 2 {
-            frames = EdithLife.shared.albumFrames.sorted { $0.2 > $1.2 }.prefix(5).map(\.1)
-        }
-        if frames.count < 2 {
-            frames = Array(EdithMemory.shared.sightings.compactMap(\.jpeg).prefix(5))
+            frames = EdithLife.shared.albumFrames.sorted { $0.2 > $1.2 }.map(\.1)
         }
         guard frames.count >= 2 else {
-            speakResponse("Il faut au moins deux photos locales. Je n’invente pas les instants manquants.")
+            speakResponse("Il faut au moins deux photos de la session ou de l’album proposé. Dis « Utilise les souvenirs » si tu veux une autre source. Je n’invente pas les instants manquants.")
             return true
         }
         guard let url = await EdithFilm.make(from: frames) else {

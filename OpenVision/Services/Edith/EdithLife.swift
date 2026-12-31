@@ -4,6 +4,7 @@ import Vision
 import Photos
 import MapKit
 import CoreLocation
+import CryptoKit
 
 struct EdithRegion: Identifiable {
     var id = UUID()
@@ -36,6 +37,10 @@ final class EdithLife: ObservableObject {
     var lastWalkNarration = Date.distantPast
     var filmURL: URL?
     var parked: (Date, String)?
+    var albumSessionID = UUID()
+    var savedAlbumHashes: Set<String> = []
+    var albumMisses = 0
+    var csvURL = URL.applicationSupportDirectory.appendingPathComponent("edith-v3/inventaire.csv")
 
     static var discret: Bool {
         get { UserDefaults.standard.bool(forKey: "edith.discret") }
@@ -169,32 +174,103 @@ final class EdithLife: ObservableObject {
         return "Comparaison avec la vue du \(previous.date.formatted(date: .numeric, time: .shortened)). " + EdithDesk.differences(previous.text, now)
     }
 
+    func startAlbum(minutes: Int) {
+        albumActive = true
+        albumPaused = false
+        albumUntil = Date().addingTimeInterval(TimeInterval(max(1, minutes) * 60))
+        albumFrames = []
+        pendingAlbum = []
+        albumMisses = 0
+        albumSessionID = UUID()
+        savedAlbumHashes = []
+    }
+
+    func stopAlbum(clearFrames: Bool) {
+        albumActive = false
+        albumPaused = false
+        albumUntil = nil
+        albumMisses = 0
+        if clearFrames {
+            albumFrames = []
+            pendingAlbum = []
+        }
+    }
+
+    static func jpegHash(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func minutes(in key: String) -> Int? {
+        if let match = key.range(of: #"\d+"#, options: .regularExpression), let value = Int(key[match]), (1...180).contains(value) {
+            return value
+        }
+        let words = [("cent vingt", 120), ("quatre vingt dix", 90), ("quatre-vingt-dix", 90), ("cinquante cinq", 55), ("cinquante-cinq", 55), ("quarante", 40), ("soixante", 60), ("trente", 30), ("quinze", 15), ("douze", 12), ("vingt", 20), ("dix", 10), ("neuf", 9), ("huit", 8), ("sept", 7), ("six", 6), ("cinq", 5)]
+        return words.first(where: { key.contains($0.0) })?.1
+    }
+
+    static func photoCount(in key: String) -> Int? {
+        if key.contains("photo") || key.contains("meilleur") || key.contains("album") {
+            if let match = key.range(of: #"\d+"#, options: .regularExpression), let value = Int(key[match]), (1...12).contains(value) {
+                return value
+            }
+            let words = [("douze", 12), ("dix", 10), ("neuf", 9), ("huit", 8), ("sept", 7), ("six", 6), ("cinq", 5), ("quatre", 4), ("trois", 3), ("deux", 2), ("une", 1)]
+            return words.first(where: { key.contains($0.0) })?.1
+        }
+        return nil
+    }
+
+    static func dropIndex(in key: String) -> Int? {
+        let ordinals = [("premiere", 0), ("premier", 0), ("deuxieme", 1), ("seconde", 1), ("troisieme", 2), ("quatrieme", 3), ("cinquieme", 4), ("sixieme", 5), ("septieme", 6), ("huitieme", 7), ("neuvieme", 8), ("dixieme", 9)]
+        if let hit = ordinals.first(where: { key.contains($0.0) }) { return hit.1 }
+        if let match = key.range(of: #"\d+"#, options: .regularExpression), let value = Int(key[match]), value >= 1 {
+            return value - 1
+        }
+        return nil
+    }
+
     func noteAlbumFrame(_ jpeg: Data) {
         guard albumActive, !albumPaused else { return }
         if let until = albumUntil, Date() > until { return }
+        let hash = Self.jpegHash(jpeg)
+        if albumFrames.contains(where: { Self.jpegHash($0.1) == hash }) { return }
         let score = EdithQuality.assess(jpeg).sharpness
         albumFrames.append((Date(), jpeg, score))
+        albumMisses = 0
         if albumFrames.count > 40 { albumFrames.removeFirst(albumFrames.count - 40) }
     }
 
-    func proposeAlbum(count: Int = 5) -> String {
-        let ranked = albumFrames.sorted { $0.2 > $1.2 }
-        var picked: [Data] = []
-        for item in ranked where picked.count < count {
-            picked.append(item.1)
+    func proposeAlbum(count: Int = 5, source: String = "session") -> String {
+        var ranked: [Data] = []
+        var seen = Set<String>()
+        if source == "session" {
+            for item in albumFrames.sorted(by: { $0.2 > $1.2 }) {
+                let hash = Self.jpegHash(item.1)
+                guard seen.insert(hash).inserted else { continue }
+                ranked.append(item.1)
+                if ranked.count == count { break }
+            }
+        } else if source == "souvenirs" {
+            for jpeg in EdithMemory.shared.sightings.compactMap(\.jpeg) {
+                let hash = Self.jpegHash(jpeg)
+                guard seen.insert(hash).inserted else { continue }
+                ranked.append(jpeg)
+                if ranked.count == count { break }
+            }
         }
-        if picked.isEmpty {
-            picked = Array(EdithMemory.shared.sightings.compactMap(\.jpeg).prefix(count))
+        pendingAlbum = ranked
+        if ranked.isEmpty {
+            if source == "session" {
+                return "La session n’a capturé aucun instant. Dis « Utilise les souvenirs » ou « Utilise les photos autorisées » si tu veux une autre source. Je ne mélange pas une session vide avec tes souvenirs."
+            }
+            return "Aucun média de cette source. Je n’invente pas les photos manquantes."
         }
-        pendingAlbum = picked
-        if picked.isEmpty {
-            return "Aucun instant conservé. La capture périodique n’a rien gardé, et aucun média autorisé n’est disponible. Je n’invente pas les photos manquantes."
-        }
-        return "Album proposé : \(picked.count) photo(s) locales, classées par netteté. Dis « Retire la troisième », « Garde cet album » ou « Fais un petit film ». Rien n’est publié."
+        return "Album proposé : \(ranked.count) photo(s) locales, classées par netteté, sans doublon. Dis « Retire la première », « Garde cet album » ou « Fais un petit film ». Rien n’est publié."
     }
 
     func dropAlbumItem(_ index: Int) -> String {
-        guard pendingAlbum.indices.contains(index) else { return "Cette photo n’est pas dans l’album proposé." }
+        guard pendingAlbum.indices.contains(index) else {
+            return "Cette photo n’est pas dans l’album proposé. Il y a \(pendingAlbum.count) photo(s)."
+        }
         pendingAlbum.remove(at: index)
         return "Photo \(index + 1) retirée. Il reste \(pendingAlbum.count) photo(s)."
     }
@@ -202,13 +278,31 @@ final class EdithLife: ObservableObject {
     func keepAlbum() -> String {
         guard !pendingAlbum.isEmpty else { return "Aucun album en attente." }
         if EdithLife.prive { return "Mode privé. L’album reste en session seulement." }
+        var saved = 0
+        var failed = 0
+        var remaining: [Data] = []
         for jpeg in pendingAlbum {
-            try? EdithMemory.shared.rememberSighting(place: "album", objects: ["album"], text: "Album local", jpeg: jpeg)
+            let hash = Self.jpegHash(jpeg)
+            if savedAlbumHashes.contains(hash) {
+                saved += 1
+                continue
+            }
+            do {
+                try EdithMemory.shared.rememberSighting(place: "album", objects: ["album"], text: "Album local", jpeg: jpeg)
+                savedAlbumHashes.insert(hash)
+                saved += 1
+            } catch {
+                failed += 1
+                remaining.append(jpeg)
+            }
         }
-        let count = pendingAlbum.count
+        if failed > 0 {
+            pendingAlbum = remaining
+            return "Sauvegarde incomplète : \(saved) photo(s) écrite(s), \(failed) échec(s). L’album reste en attente. Aucune publication."
+        }
         pendingAlbum = []
         albumActive = false
-        return "\(count) photo(s) gardées sur l’iPhone. Aucune publication."
+        return "\(saved) photo(s) gardées sur l’iPhone. Aucune publication."
     }
 
     static func banknote(_ text: String) -> String {
@@ -272,6 +366,30 @@ final class EdithLife: ObservableObject {
         return "La conversion volume/masse dépend du produit. Nomme l’ingrédient. Je n’invente pas le poids."
     }
 
+    struct WalkChoice: Equatable {
+        var name: String
+        var oneWayMinutes: Int
+        var roundTrip: Int { oneWayMinutes * 2 }
+    }
+
+    static func fitWalk(minutes: Int, choices: [WalkChoice]) -> [WalkChoice] {
+        choices.filter { $0.roundTrip <= minutes }.sorted { $0.roundTrip < $1.roundTrip }
+    }
+
+    static func spokenWalk(minutes: Int, found: Int, fitted: [WalkChoice]) -> String {
+        if found == 0 {
+            return "Aucun lieu trouvé pour \(minutes) minutes. Je n’invente pas d’itinéraire."
+        }
+        if fitted.isEmpty {
+            return "Aucun parcours aller-retour ne tient dans \(minutes) minutes parmi \(found) lieu(x) trouvé(s). Je n’annonce pas une durée tenue."
+        }
+        let shown = Array(fitted.prefix(2))
+        let lines = shown.map { "\($0.name), aller-retour environ \($0.roundTrip) min (\($0.oneWayMinutes) min aller)" }
+        return "Pour \(minutes) minutes aller-retour, \(shown.count) choix sur \(fitted.count) adapté(s) : "
+            + lines.joined(separator: " ; ")
+            + ". Source : Plans. Plans reçoit une position approximative pour cette recherche. Dis « Raconte-moi ce bâtiment », « Moins souvent », « Retiens ce restaurant pour samedi » ou « Arrête la balade »."
+    }
+
     func walkIdeas(minutes: Int) async -> String {
         if EdithPrivacy.offline { return EdithPrivacy.refuseRemote("La proposition de balade") }
         let (location, place) = await LocationHelper.shared.currentPlace()
@@ -281,18 +399,18 @@ final class EdithLife: ObservableObject {
         request.region = MKCoordinateRegion(center: location.coordinate, latitudinalMeters: 2500, longitudinalMeters: 2500)
         do {
             let response = try await MKLocalSearch(request: request).start()
-            let names = response.mapItems.prefix(2).compactMap { $0.name }
-            if names.isEmpty { return "Aucun parc trouvé près de \(place ?? "ta position approximative"). Je n’invente pas d’itinéraire." }
-            pendingRestaurant = names.first
-            walkActive = true
-            var routes: [String] = []
-            for item in response.mapItems.prefix(2) {
-                let eta = await walkingMinutes(from: location, to: item)
-                let label = item.name ?? "lieu"
-                routes.append(eta.map { "\(label), environ \($0) min à pied" } ?? label)
+            var choices: [WalkChoice] = []
+            for item in response.mapItems.prefix(6) {
+                guard let eta = await walkingMinutes(from: location, to: item) else { continue }
+                choices.append(WalkChoice(name: item.name ?? "lieu", oneWayMinutes: eta))
             }
-            return "Pour environ \(minutes) minutes, deux pistes proches : " + routes.joined(separator: " ; ")
-                + ". Source : Plans. Dis « Raconte-moi ce bâtiment », « Moins souvent », « Retiens ce restaurant pour samedi » ou « Arrête la balade ». Aucune coordonnée n’est partagée."
+            let fitted = Self.fitWalk(minutes: minutes, choices: choices)
+            pendingRestaurant = fitted.first?.name
+            walkActive = !fitted.isEmpty
+            if fitted.isEmpty && choices.isEmpty {
+                return "Aucun parc trouvé près de \(place ?? "ta position approximative"). Je n’invente pas d’itinéraire. Plans a reçu une position approximative."
+            }
+            return Self.spokenWalk(minutes: minutes, found: max(response.mapItems.count, choices.count), fitted: fitted)
         } catch {
             return "Plans n’a pas répondu. Aucun parcours inventé."
         }
@@ -351,10 +469,27 @@ final class EdithLife: ObservableObject {
             let objects = sighting.objects.joined(separator: " ")
             return [EdithCatalog.csvCell(sighting.date.ISO8601Format()), EdithCatalog.csvCell(sighting.place), EdithCatalog.csvCell(objects)].joined(separator: ",")
         }
+        return Self.writeInventoryCSV(rows: rows, to: csvURL)
+    }
+
+    static func writeInventoryCSV(rows: [String], to url: URL) -> String {
+        if rows.isEmpty {
+            if FileManager.default.fileExists(atPath: url.path) {
+                return "Aucun inventaire à exporter. Le CSV précédent est conservé."
+            }
+            return "Aucun inventaire à exporter. Aucun CSV n’a été créé."
+        }
         let csv = "date,lieu,objets\n" + rows.joined(separator: "\n")
-        let url = URL.applicationSupportDirectory.appendingPathComponent("edith-v3/inventaire.csv")
-        try? csv.data(using: .utf8)?.write(to: url, options: [.atomic, .completeFileProtection])
-        return rows.isEmpty ? "Aucun inventaire à exporter." : "CSV local prêt, \(rows.count) ligne(s). Les formules éventuelles sont échappées."
+        guard let data = csv.data(using: .utf8) else { return "CSV non écrit. Encodage impossible." }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: [.atomic, .completeFileProtection])
+            let written = try Data(contentsOf: url)
+            guard written == data else { return "CSV incomplet. Le fichier précédent n’est pas considéré comme à jour." }
+            return "CSV local prêt, \(rows.count) ligne(s). Les formules éventuelles sont échappées."
+        } catch {
+            return "CSV non écrit. Le fichier précédent est conservé s’il existait."
+        }
     }
 
     static func palette(_ data: Data) -> String {

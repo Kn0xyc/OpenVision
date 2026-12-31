@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import CoreLocation
+import NaturalLanguage
 
 @MainActor
 final class EdithCatalog: ObservableObject {
@@ -18,6 +19,9 @@ final class EdithCatalog: ObservableObject {
     var pendingBox: String?
     var lastPostcard: URL?
     var discoveries: [String] = []
+    var suitcaseItems: [String] = []
+    var suitcaseDays: Int?
+    var suitcaseOccasion = ""
 
     static var conduite: Bool {
         get { UserDefaults.standard.bool(forKey: "edith.conduite") }
@@ -176,22 +180,99 @@ final class EdithCatalog: ObservableObject {
         return "Indices visibles : \(labels). Association possible de couleurs à partir de la palette, sans jugement corporel."
     }
 
-    func suitcase(days: Int) -> String {
-        return "Pour \(days) jour(s), prévois des vêtements selon la météo seulement si elle est déjà connue. Je n’invente ni température ni contenu de valise non vu."
-    }
-
-    func giftIdea() -> String {
-        let liked = EdithDesk.shared.entries.first { EdithDesk.normalize($0.text).contains("aime") }
-        if let liked {
-            return "Préférence notée : \(String(liked.text.prefix(140))). Je n’invente ni prix ni disponibilité."
+    static func days(in key: String) -> Int? {
+        if let match = key.range(of: #"\d+"#, options: .regularExpression), let value = Int(key[match]), (1...30).contains(value) {
+            return value
         }
-        return "Aucune préférence confirmée. Nomme la personne et ce qu’elle a aimé. Je n’infère pas un lien intime."
+        let words = [("quatorze", 14), ("douze", 12), ("dix", 10), ("neuf", 9), ("huit", 8), ("sept", 7), ("six", 6), ("cinq", 5), ("quatre", 4), ("trois", 3), ("deux", 2), ("un", 1)]
+        return words.first(where: { key.contains($0.0) })?.1
     }
 
-    func weekendIdea() -> String {
+    static func budget(in key: String) -> Int? {
+        if let match = key.range(of: #"\d+"#, options: .regularExpression), let value = Int(key[match]), (1...5000).contains(value) {
+            return value
+        }
+        return nil
+    }
+
+    func suitcasePlan(days: Int?, occasion: String, weather: String?) -> String {
+        guard let days else {
+            return "Pour combien de jours ? Dis par exemple « deux jours » ou « sept jours ». Je n’invente pas la durée."
+        }
+        suitcaseDays = days
+        suitcaseOccasion = occasion
+        var items = ["sous-vêtements", "brosse à dents", "chargeur"]
+        if days >= 2 { items.append("tenue de rechange") }
+        if days >= 7 { items += ["lessive de voyage", "seconde paire de chaussures"] }
+        if occasion.contains("mariage") || occasion.contains("soiree") { items.append("tenue habillée") }
+        if occasion.contains("randonnee") || occasion.contains("marche") { items.append("chaussures de marche") }
+        suitcaseItems = items
+        var parts = ["Liste pour \(days) jour(s) : " + items.joined(separator: ", ") + "."]
+        if let weather, !weather.isEmpty {
+            parts.append("Météo déjà connue : \(weather).")
+        } else {
+            parts.append("Météo inconnue. Dis la ville ou le temps prévu. Je n’invente pas la température.")
+        }
+        parts.append("Dis « Ajoute … à la valise » ou « Retire … de la valise ».")
+        return parts.joined(separator: " ")
+    }
+
+    func suitcaseAdd(_ item: String) -> String {
+        let clean = item.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return "Nomme l’article à ajouter." }
+        if suitcaseItems.contains(where: { EdithDesk.normalize($0) == EdithDesk.normalize(clean) }) {
+            return "« \(clean) » est déjà dans la valise."
+        }
+        suitcaseItems.append(clean)
+        return "Ajouté : \(clean). Liste : " + suitcaseItems.joined(separator: ", ")
+    }
+
+    func suitcaseRemove(_ item: String) -> String {
+        let key = EdithDesk.normalize(item)
+        let before = suitcaseItems.count
+        suitcaseItems.removeAll { EdithDesk.normalize($0).contains(key) || key.contains(EdithDesk.normalize($0)) }
+        guard suitcaseItems.count < before else { return "Article introuvable dans la valise." }
+        return "Retiré. Liste : " + (suitcaseItems.isEmpty ? "vide" : suitcaseItems.joined(separator: ", "))
+    }
+
+    func giftIdea(query: String) -> String {
+        let key = EdithDesk.normalize(query)
+        let budget = Self.budget(in: key)
+        let liked = EdithDesk.shared.entries.filter { EdithDesk.normalize($0.text).contains("aime") }
+        if liked.isEmpty && budget == nil {
+            return "Il manque le goût confirmé et le budget. Dis ce que la personne aime et le plafond. Je n’invente ni préférence ni prix."
+        }
+        if liked.isEmpty {
+            return "Budget entendu : \(budget!) euros. Aucune préférence confirmée. Nomme ce que la personne a aimé. Je n’invente pas un cadeau."
+        }
+        let recall = liked.prefix(3).map { String($0.text.prefix(100)) }.joined(separator: " ; ")
+        if let budget {
+            return "Préférences rappelées : \(recall). Proposition adaptée au plafond de \(budget) euros : chercher un objet du même goût sous ce budget. Aucun prix de magasin n’est inventé."
+        }
+        return "Préférences rappelées : \(recall). Indique un budget pour adapter la proposition. Je n’invente pas le prix."
+    }
+
+    func weekendIdea(query: String) -> String {
+        let key = EdithDesk.normalize(query)
+        let day = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"].first(where: { key.contains($0) })
         let next = EdithDesk.shared.nextEvent()
-        if next.isEmpty { return "Calendrier non autorisé ou vide. Je n’invente ni horaire ni réservation." }
-        return next + " Aucune réservation n’est faite."
+        if day == nil && next.isEmpty {
+            return "Quel jour, quel budget et quelle contrainte ? Je n’invente ni horaire ni réservation."
+        }
+        var parts: [String] = []
+        if let day { parts.append("Jour demandé : \(day).") }
+        if next.isEmpty {
+            parts.append("Calendrier non autorisé ou vide pour ce jour.")
+        } else {
+            parts.append(next)
+        }
+        if let budget = Self.budget(in: key) {
+            parts.append("Plafond entendu : \(budget) euros.")
+        } else {
+            parts.append("Budget non précisé.")
+        }
+        parts.append("Aucune réservation n’est faite.")
+        return parts.joined(separator: " ")
     }
 
     func speechOutline() -> String {
@@ -207,8 +288,33 @@ final class EdithCatalog: ObservableObject {
     }
 
     func challenge(_ text: String) -> String {
-        let facts = text.isEmpty ? "Aucun fait lu." : String(text.prefix(180))
-        return "Faits : \(facts). Hypothèses séparées. Points à vérifier sur place. Je ne transforme pas une lecture en conformité."
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return "Aucun texte à analyser. Je n’invente pas de contradiction." }
+        let sentences = clean.components(separatedBy: CharacterSet(charactersIn: ".!?\n")).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let pairs = [("ouvert", "ferme"), ("allume", "eteint"), ("present", "absent"), ("oui", "non"), ("conforme", "non conforme"), ("disponible", "indisponible"), ("autorise", "interdit")]
+        var hits: [String] = []
+        for (index, sentence) in sentences.enumerated() {
+            let folded = EdithDesk.normalize(sentence)
+            for pair in pairs where folded.contains(pair.0) && folded.contains(pair.1) {
+                hits.append("Phrase \(index + 1) : « \(sentence) » contient \(pair.0) et \(pair.1).")
+            }
+        }
+        for i in 0..<sentences.count {
+            for j in (i + 1)..<sentences.count {
+                let a = EdithDesk.normalize(sentences[i])
+                let b = EdithDesk.normalize(sentences[j])
+                for pair in pairs {
+                    if (a.contains(pair.0) && b.contains(pair.1)) || (a.contains(pair.1) && b.contains(pair.0)) {
+                        hits.append("Contradiction entre phrase \(i + 1) « \(sentences[i]) » et phrase \(j + 1) « \(sentences[j]) ».")
+                    }
+                }
+            }
+        }
+        let cited = sentences.prefix(6).enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: " ")
+        if hits.isEmpty {
+            return "Passages lus : \(cited). Aucune contradiction explicite trouvée dans tout le texte. Limite : analyse locale de formulations, pas une expertise."
+        }
+        return "Passages lus : \(cited). " + hits.prefix(4).joined(separator: " ") + " Limite : je ne certifie pas la cause."
     }
 
     func interventionPrep() -> String {
@@ -229,10 +335,30 @@ final class EdithCatalog: ObservableObject {
         "\(what) n’est pas classé localement. Ce n’est pas un détecteur de sécurité. Aucun échantillon n’est enregistré sans demande."
     }
 
-    func languageSpoken(_ text: String) -> String {
-        let recognizer = text
-        if recognizer.isEmpty { return "Aucun texte ou parole à analyser." }
-        return "Texte reçu. La langue parlée n’est affirmée que si la dictée ou l’OCR l’a déjà indiquée."
+    enum LanguageSource: String {
+        case dictee, voix, ocr
+    }
+
+    static func detectLanguage(_ text: String, source: LanguageSource) -> String {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.isEmpty {
+            switch source {
+            case .voix: return "Aucune parole récente à analyser. Je n’utilise pas un ancien texte OCR."
+            case .dictee: return "Aucune dictée à analyser."
+            case .ocr: return "Aucun texte OCR à analyser."
+            }
+        }
+        if clean.count < 8 {
+            return "Entrée trop courte pour une langue fiable. Source : \(source.rawValue)."
+        }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(clean)
+        guard let lang = recognizer.dominantLanguage else {
+            return "Langue non déterminée. Source : \(source.rawValue)."
+        }
+        let names = ["fr": "français", "it": "italien", "en": "anglais", "es": "espagnol", "de": "allemand"]
+        let label = names[lang.rawValue] ?? lang.rawValue
+        return "Langue probable : \(label). Source : \(source.rawValue). Ce n’est pas une identification certaine."
     }
 
     func score(_ side: String) -> String {

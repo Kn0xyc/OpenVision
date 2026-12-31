@@ -54,13 +54,11 @@ extension VoiceAgentViewModel {
             speakResponse(EdithCatalog.shared.lastSuggestion.isEmpty ? "Aucune suggestion récente." : "Suggestion fondée sur : \(EdithCatalog.shared.lastSuggestion)")
             return true
         }
-        if key.contains("immortalise") || key.contains("album du week") || (key.contains("dix minutes") && key.contains("seulement")) {
-            EdithLife.shared.albumActive = true
-            EdithLife.shared.albumPaused = false
-            EdithLife.shared.albumUntil = Date().addingTimeInterval(key.contains("dix") ? 10 * 60 : 15 * 60)
-            EdithLife.shared.albumFrames = []
+        if key.contains("immortalise") || key.contains("album du week") || (key.contains("minutes") && key.contains("seulement")) {
+            let minutes = EdithLife.minutes(in: key) ?? (key.contains("week") ? 15 : 10)
+            EdithLife.shared.startAlbum(minutes: minutes)
             startAlbumCapture()
-            speakResponse("Session album limitée. Capteurs visuels liés au flux déjà autorisé. Dis « Pause », « Reprends » ou « Termine et propose un album ».")
+            speakResponse("Session album de \(minutes) minutes. Capteurs visuels liés au flux déjà autorisé. Dis « Pause », « Reprends » ou « Termine ».")
             return true
         }
         if key.contains("trente dernieres secondes") {
@@ -237,11 +235,11 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("idee de cadeau") {
-            speakResponse(EdithCatalog.shared.giftIdea())
+            speakResponse(EdithCatalog.shared.giftIdea(query: original))
             return true
         }
-        if key.contains("sortie pour samedi") || key.contains("organise une soiree") {
-            speakResponse(EdithCatalog.shared.weekendIdea())
+        if key.contains("sortie pour") || key.contains("organise une soiree") || key.contains("prepare une sortie") {
+            speakResponse(EdithCatalog.shared.weekendIdea(query: original))
             return true
         }
         if key.contains("ecrire un discours") {
@@ -280,7 +278,15 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("quelle langue est parlee") {
-            speakResponse(EdithCatalog.shared.languageSpoken(EdithDesk.shared.lastRead))
+            speakResponse(EdithCatalog.detectLanguage(meetingNotes.lastHeard, source: .voix))
+            return true
+        }
+        if key.contains("quelle langue") && (key.contains("texte") || key.contains("ocr") || key.contains("lu")) {
+            speakResponse(EdithCatalog.detectLanguage(EdithDesk.shared.lastRead, source: .ocr))
+            return true
+        }
+        if key.contains("quelle langue") && key.contains("dictee") {
+            speakResponse(EdithCatalog.detectLanguage(original, source: .dictee))
             return true
         }
         if key.contains("point pour nous") || key.contains("point pour eux") || key.contains("score de petanque") {
@@ -298,8 +304,19 @@ extension VoiceAgentViewModel {
             speakResponse(EdithCatalog.shared.outfit(labels: await EdithDesk.categories(image)))
             return true
         }
-        if key.contains("fais ma valise") {
-            speakResponse(EdithCatalog.shared.suitcase(days: 4))
+        if key.contains("fais ma valise") || key.contains("liste de valise") {
+            let days = EdithCatalog.days(in: key)
+            speakResponse(EdithCatalog.shared.suitcasePlan(days: days, occasion: key, weather: nil))
+            return true
+        }
+        if key.hasPrefix("ajoute ") && key.contains("valise") {
+            let item = EdithPhrase.payload(original: original, after: ["ajoute ", "Ajoute "]).replacingOccurrences(of: "à la valise", with: "").replacingOccurrences(of: "a la valise", with: "")
+            speakResponse(EdithCatalog.shared.suitcaseAdd(item))
+            return true
+        }
+        if key.hasPrefix("retire ") && key.contains("valise") {
+            let item = EdithPhrase.payload(original: original, after: ["retire ", "Retire "]).replacingOccurrences(of: "de la valise", with: "")
+            speakResponse(EdithCatalog.shared.suitcaseRemove(item))
             return true
         }
         if key.contains("quelle police") {
@@ -332,7 +349,8 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("challenge cette proposition") {
-            speakResponse(EdithCatalog.shared.challenge(EdithDesk.shared.lastRead.isEmpty ? rapportEdith : EdithDesk.shared.lastRead))
+            let source = !rapportEdith.isEmpty ? rapportEdith : EdithDesk.shared.lastRead
+            speakResponse(EdithCatalog.shared.challenge(source))
             return true
         }
         if key.contains("prepare mon intervention") {
@@ -373,13 +391,10 @@ extension VoiceAgentViewModel {
     private func makeLocalFilm() async -> Bool {
         var frames = EdithLife.shared.pendingAlbum
         if frames.count < 2 {
-            frames = EdithLife.shared.albumFrames.sorted { $0.2 > $1.2 }.prefix(5).map(\.1)
-        }
-        if frames.count < 2 {
-            frames = Array(EdithMemory.shared.sightings.compactMap(\.jpeg).prefix(5))
+            frames = EdithLife.shared.albumFrames.sorted { $0.2 > $1.2 }.map(\.1)
         }
         guard frames.count >= 2 else {
-            speakResponse("Il faut au moins deux photos locales. Je n’invente pas les instants manquants.")
+            speakResponse("Il faut au moins deux photos de la session ou de l’album proposé. Je n’invente pas les instants manquants.")
             return true
         }
         guard let url = await EdithFilm.make(from: frames) else {

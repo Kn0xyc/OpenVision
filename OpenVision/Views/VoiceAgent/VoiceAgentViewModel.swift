@@ -3389,6 +3389,7 @@ extension VoiceAgentViewModel {
             rapportActif = nil
             edithTurn = UUID()
             EdithScan.shared.pendingReplace = false
+            if EdithLife.shared.albumActive { EdithLife.shared.stopAlbum(clearFrames: true) }
             speakResponse("Demande annulée.")
             return true
         }
