@@ -51,6 +51,10 @@ final class VoiceCommandService: ObservableObject {
 
     /// Match whole words and use ranges in the original string to preserve French accents.
     private func activationRange(in text: String) -> Range<String.Index>? {
+        Self.activationRange(in: text, wakeWord: wakeWord)
+    }
+
+    private static func activationRange(in text: String, wakeWord: String) -> Range<String.Index>? {
         var cursor = text.startIndex
         while cursor < text.endIndex,
               let hit = text.range(of: wakeWord, options: [.caseInsensitive, .diacriticInsensitive],
@@ -403,6 +407,14 @@ final class VoiceCommandService: ObservableObject {
         print("[VoiceCommand] Stopped listening")
     }
 
+    /// Keep the recognizer that heard the wake word until the first turn is committed.
+    func continueWakeTurn() {
+        guard state == .listening else { return }
+        commandTimeoutTimer?.invalidate()
+        state = .conversationMode
+        if currentTranscription.isEmpty { startConversationTimeout() }
+    }
+
     /// Enter conversation mode (no wake word needed for follow-ups)
     func enterConversationMode() {
         // Restart recognition to clear accumulated transcription
@@ -580,7 +592,17 @@ final class VoiceCommandService: ObservableObject {
             currentTranscription = transcription
             // Check for wake word
             if detectWakeWord(in: transcription) {
+                let tail = extractCommandAfterWakeWord(transcription)
                 handleWakeWordDetected()
+                // The recognizer may deliver the entire utterance in its first result.
+                guard state == .listening, !tail.isEmpty else { return }
+                currentTranscription = tail
+                hasSpokenThisTurn = true
+                if result.isFinal {
+                    handleCommandComplete(tail)
+                } else {
+                    resetSilenceTimer()
+                }
             }
 
         case .listening, .conversationMode:
@@ -698,7 +720,11 @@ final class VoiceCommandService: ObservableObject {
     }
 
     private func extractCommandAfterWakeWord(_ text: String) -> String {
-        guard let match = activationRange(in: text) else { return "" }
+        Self.wakeCommand(text, wakeWord: wakeWord)
+    }
+
+    static func wakeCommand(_ text: String, wakeWord: String) -> String {
+        guard let match = activationRange(in: text, wakeWord: wakeWord) else { return "" }
         return String(text[match.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
     }
 
@@ -720,6 +746,7 @@ final class VoiceCommandService: ObservableObject {
 
         // Transition to listening
         state = .listening
+        hasSpokenThisTurn = false
         currentTranscription = ""
 
         // Start command timeout

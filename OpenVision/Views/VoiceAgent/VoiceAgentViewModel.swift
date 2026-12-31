@@ -34,6 +34,9 @@ final class VoiceAgentViewModel: ObservableObject {
     @Published var isSessionActive = false {
         didSet {
             if !isSessionActive {
+                connectingSession = nil
+                firstCommand = nil
+                lastProcessedCommand = ""
                 voiceCommandService.maintainConversation(false)
                 reportImages = []
                 lastFacts = []
@@ -101,6 +104,8 @@ final class VoiceAgentViewModel: ObservableObject {
     // De-dup: the last command we processed and when (drops duplicate recognizer emissions).
     private var lastProcessedCommand = ""
     private var lastProcessedAt = Date.distantPast
+    private var connectingSession: UUID?
+    private var firstCommand: String?
     private var hasRequestedSpeechAuth = false
 
     /// The live-video backend currently driving audio/video (Gemini or OpenAI Realtime).
@@ -416,6 +421,10 @@ final class VoiceAgentViewModel: ObservableObject {
     }
 
     func startSession() {
+        startSession(preservingWakeTurn: false)
+    }
+
+    private func startSession(preservingWakeTurn: Bool) {
         // Meeting notes own the mic and the audio route until they stop.
         guard !meetingNotes.isActive else {
             errorMessage = "Termine d’abord la prise de notes."
@@ -443,8 +452,11 @@ final class VoiceAgentViewModel: ObservableObject {
             AppleFoundationService.shared.resetContext()
         }
 
-        // Configure audio routing for glasses if registered
-        configureAudioForGlasses()
+        let session = UUID()
+        connectingSession = session
+        firstCommand = nil
+        // Reopening the microphone here would discard the partial wake utterance.
+        if !preservingWakeTurn { configureAudioForGlasses() }
 
         // Connect to AI backend
         Task {
@@ -488,7 +500,8 @@ final class VoiceAgentViewModel: ObservableObject {
                     )
                 }
 
-                guard isSessionActive else { return }
+                guard isSessionActive, connectingSession == session else { return }
+                connectingSession = nil
                 agentState = .listening
                 userTranscript = ""
                 aiTranscript = ""
@@ -498,16 +511,27 @@ final class VoiceAgentViewModel: ObservableObject {
                     if !voiceCommandService.isListening {
                         try? voiceCommandService.startListening()
                     }
-                    // Put in listening mode (not waiting for wake word)
-                    voiceCommandService.enterConversationMode()
+                    if let command = firstCommand {
+                        firstCommand = nil
+                        voiceCommandService.onCommandCaptured?(command)
+                    } else if preservingWakeTurn && voiceCommandService.state == .listening {
+                        voiceCommandService.continueWakeTurn()
+                    } else {
+                        voiceCommandService.enterConversationMode()
+                    }
                 } else {
                     errorMessage = "Reconnaissance vocale non autorisée"
                 }
 
             } catch {
+                guard connectingSession == session else { return }
                 errorMessage = "Échec de la connexion. \(error.localizedDescription)"
                 isSessionActive = false
                 agentState = .idle
+                if preservingWakeTurn {
+                    voiceCommandService.exitConversationMode()
+                    speakResponse("La connexion au moteur a échoué. Vérifie les réglages.")
+                }
             }
         }
     }
@@ -752,12 +776,9 @@ final class VoiceAgentViewModel: ObservableObject {
                 self.agentState = .listening
             }
 
-            // Auto-start session if not already active (use Task to avoid blocking)
-            Task { @MainActor in
-                if !self.isSessionActive && self.settingsManager.settings.isCurrentBackendConfigured {
-                    print("[VoiceAgent] Starting session from wake word...")
-                    self.startSession()
-                }
+            // Mark the session active before a single final recognition result is delivered.
+            if !self.isSessionActive {
+                self.startSession(preservingWakeTurn: true)
             }
         }
 
@@ -784,6 +805,16 @@ final class VoiceAgentViewModel: ObservableObject {
             // This prevents processing stale commands after session ends
             guard self.isSessionActive else {
                 print("[VoiceAgent] Ignoring command - session not active")
+                return
+            }
+            if self.connectingSession != nil {
+                let key = EdithDesk.normalize(command)
+                if ["coupe le micro", "termine la session", "arrete la session", "annule", "stop"].contains(key) {
+                    self.stopSession()
+                    if key == "coupe le micro" { self.voiceCommandService.stopListening() }
+                } else {
+                    self.firstCommand = command
+                }
                 return
             }
 
@@ -1173,6 +1204,21 @@ final class VoiceAgentViewModel: ObservableObject {
         }
     }
 
+    static func isPhotoRequest(_ command: String) -> Bool {
+        let lowerCommand = command.lowercased().replacingOccurrences(of: "vidéo", with: "video")
+            .replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "’", with: "'")
+        // Check if this is a vision-related command
+        // Keywords for "take a photo" - capture and send to OpenClaw
+        let photoKeywords = ["regarde et", "regarde ce", "regarde cette", "avec la caméra", "avec les lunettes", "ce que je regarde", "ce que je vois", "ce que tu vois", "sous mes yeux", "sur cette image", "dans cette scène", "lis cette", "décris moi cette", "identifie cet", "traduis cette", "prends une photo", "prend une photo", "prends la photo", "que vois tu", "qu'est ce que tu vois", "regarde ça", "décris ce que tu vois", "décris la scène", "lis ce document", "lis ce texte", "traduis ce texte", "analyse ce document", "analyse cette image", "qu'y a t il devant moi", "take a photo", "take a picture", "take photo", "take picture",
+                            "capture a photo", "capture photo", "snap a photo", "snap a picture",
+                            "what do you see", "what are you looking at", "look at this",
+                            "what's in front of me", "describe what you see", "what is this",
+                            "what am i looking at", "can you see"]
+
+        return !EdithPhrase.prepare(command).negated && photoKeywords.contains { lowerCommand.contains($0) }
+            && !["sans photo", "sans caméra", "ne prends pas", "ne regarde pas", "ne filme pas"].contains(where: { lowerCommand.contains($0) })
+    }
+
     private func sendCommand(_ command: String) async {
         let prepared = EdithPhrase.prepare(command)
         let lowerCommand = command.lowercased().replacingOccurrences(of: "vidéo", with: "video")
@@ -1260,15 +1306,6 @@ final class VoiceAgentViewModel: ObservableObject {
         // "Start taking notes": handled here, before any backend, so it works the same everywhere.
         if MeetingNotesLogic.isStartCommand(command) {
             await startMeetingNotes()
-            return
-        }
-
-        if MeetingNotesLogic.isNewConversationCommand(command) {
-            let now = Date()
-            if command == lastProcessedCommand && now.timeIntervalSince(lastProcessedAt) < 1.2 { return }
-            lastProcessedCommand = command
-            lastProcessedAt = now
-            await startNewConversation()
             return
         }
 
@@ -1363,25 +1400,7 @@ final class VoiceAgentViewModel: ObservableObject {
             return
         }
 
-        // Drop only EXACT-duplicate commands fired within a few seconds. The speech
-        // recognizer can emit the same phrase twice (partial + final), which double-fired
-        // photo capture. A *different* follow-up question must still go through, even while
-        // the previous answer is generating/speaking.
-        let now = Date()
-        let spokenEcho = EdithDesk.normalize(lastSpeech)
-        let heard = EdithDesk.normalize(command)
-        if (ttsService.isSpeaking || NeuralSpeech.isAnySpeaking),
-           !heard.isEmpty, spokenEcho.contains(heard) || heard.contains(spokenEcho), spokenEcho.count > 8 {
-            print("[VoiceAgent] Ignoring likely TTS echo")
-            return
-        }
-        if command == lastProcessedCommand, now.timeIntervalSince(lastProcessedAt) < 1.2 {
-            print("[VoiceAgent] Ignoring duplicate recognizer burst: \(command)")
-            return
-        }
-        lastProcessedCommand = command
-        lastProcessedAt = now
-
+        // Echo and duplicate checks already ran at the entry to sendCommand.
         if await documentVoice(command, phrase: local) { return }
         if EdithPrivacy.offline, EdithVoiceRequest(local) != nil {
             speakResponse(EdithPrivacy.refuseRemote("La recherche ou la météo"))
@@ -1406,16 +1425,7 @@ final class VoiceAgentViewModel: ObservableObject {
 
         agentState = .thinking
 
-        // Check if this is a vision-related command
-        // Keywords for "take a photo" - capture and send to OpenClaw
-        let photoKeywords = ["regarde et", "regarde ce", "regarde cette", "avec la caméra", "avec les lunettes", "ce que je regarde", "ce que je vois", "ce que tu vois", "sous mes yeux", "sur cette image", "dans cette scène", "lis cette", "décris moi cette", "identifie cet", "traduis cette", "prends une photo", "prend une photo", "prends la photo", "que vois tu", "qu'est ce que tu vois", "regarde ça", "décris ce que tu vois", "décris la scène", "lis ce document", "lis ce texte", "traduis ce texte", "analyse ce document", "analyse cette image", "qu'y a t il devant moi", "take a photo", "take a picture", "take photo", "take picture",
-                            "capture a photo", "capture photo", "snap a photo", "snap a picture",
-                            "what do you see", "what are you looking at", "look at this",
-                            "what's in front of me", "describe what you see", "what is this",
-                            "what am i looking at", "can you see"]
-
-        let isPhotoCommand = photoKeywords.contains { lowerCommand.contains($0) }
-            && !["sans photo", "sans caméra", "ne prends pas", "ne regarde pas", "ne filme pas"].contains(where: { lowerCommand.contains($0) })
+        let isPhotoCommand = Self.isPhotoRequest(command)
 
         // Drive whichever backend is selected through the AIBackend protocol — capabilities
         // (localLLM, supportsImageInput) decide the path, not concrete service types.
@@ -2620,6 +2630,9 @@ final class VoiceAgentViewModel: ObservableObject {
             print("[VoiceAgent] Failed to send: \(error)")
             errorMessage = "Échec de l’envoi. \(error.localizedDescription)"
             agentState = isSessionActive ? .listening : .idle
+            if isSessionActive && !Task.isCancelled {
+                speakResponse("J’ai pris la photo, mais l’analyse a échoué. Vérifie la connexion au moteur.")
+            }
 
             // Stop streaming on error if we started it for this photo
             if startedStreamingForPhoto && glassesManager.isStreaming {

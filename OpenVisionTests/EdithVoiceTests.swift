@@ -6,6 +6,18 @@ import PDFKit
 @MainActor
 final class EdithVoiceTests: XCTestCase {
 
+    func testWakeAndPhotoQuestionInOneResult() {
+        for text in ["Édith, que vois-tu ?", "Edith que vois tu", "Dis Édith : que vois-tu ?"] {
+            let question = VoiceCommandService.wakeCommand(text, wakeWord: "Édith")
+            XCTAssertEqual(EdithPhrase.prepare(question).key, "que vois tu")
+            XCTAssertTrue(VoiceAgentViewModel.isPhotoRequest(question))
+        }
+        XCTAssertEqual(VoiceCommandService.wakeCommand("Édith !", wakeWord: "Édith"), "")
+        XCTAssertEqual(VoiceCommandService.wakeCommand("inédith que vois-tu", wakeWord: "Édith"), "")
+        XCTAssertFalse(VoiceAgentViewModel.isPhotoRequest("Ne prends pas de photo"))
+        XCTAssertFalse(VoiceAgentViewModel.isPhotoRequest("Que vois-tu sans caméra ?"))
+    }
+
     func testPhraseKeepsAddressAndDropsWakeWord() {
         let prepared = EdithPhrase.prepare("Édith, euh météo à 192.168.1.10")
         XCTAssertTrue(prepared.key.contains("192"))
