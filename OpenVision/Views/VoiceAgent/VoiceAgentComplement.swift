@@ -825,8 +825,10 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("prepare un message") {
-            EdithTalk.shared.pendingMessage = "Je suis en retard. J’arrive dès que possible."
-            speakResponse("Message préparé : « Je suis en retard. J’arrive dès que possible. » Dis le destinataire, puis « Je confirme le message ». Rien n’est envoyé.")
+            let body = original.trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = body.lowercased().contains("retard") ? "Je suis en retard. J’arrive dès que possible." : body
+            EdithTalk.shared.pendingMessage = text
+            speakResponse("Message préparé : « \(text) ». Dis le destinataire, puis « Je confirme le message ». Rien n’est envoyé.")
             return true
         }
         if key == "je confirme le message" {
@@ -853,8 +855,29 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("photos de mon intervention") || key.contains("montre les photos") {
-            let photos = EdithMemory.shared.sightings.filter { $0.jpeg != nil }
-            speakResponse(photos.isEmpty ? "Aucune photo d’intervention conservée." : "\(photos.count) vue locale. Dernière : \(photos[0].date.formatted(date: .numeric, time: .shortened)), \(photos[0].place).")
+            let photos = EdithMemory.shared.sightings.filter { sighting in
+                guard sighting.jpeg != nil else { return false }
+                if key.contains("mardi") { return Calendar.current.component(.weekday, from: sighting.date) == 3 }
+                return true
+            }
+            speakResponse(photos.isEmpty ? "Aucune photo d’intervention conservée pour cette demande." : "\(photos.count) vue locale. Dernière : \(photos[0].date.formatted(date: .numeric, time: .shortened)), \(photos[0].place).")
+            return true
+        }
+        if key.contains("importe les videos") || key.contains("importe les photos de mes lunettes") {
+            speakResponse("Le SDK ne donne pas la galerie des lunettes. Importe via Photos. Meta AI n’est pas désappairé.")
+            return true
+        }
+        if key.contains("associe le bouton") {
+            UserDefaults.standard.set(true, forKey: "edith.gestures")
+            speakResponse("Gestes activés. Le bouton peut répéter si le tactile est disponible. Aucune action sensible n’y est liée. Restaure le réglage dans Plugins.")
+            return true
+        }
+        if key.contains("aide moi a entendre") || key.contains("conversation focus") {
+            speakResponse("Le traitement directionnel Meta n’est pas exposé à Édith. Je n’affirme pas améliorer l’écoute de la personne en face.")
+            return true
+        }
+        if key.contains("comment joindre") && key.contains("benevole") {
+            speakResponse("Be My Eyes dépend de l’éligibilité et de l’app native. Édith n’appelle pas un bénévole comme support informatique.")
             return true
         }
         if key.contains("donne mon allure") {

@@ -55,10 +55,17 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("immortalise") || key.contains("album du week") || (key.contains("minutes") && key.contains("seulement")) {
-            let minutes = EdithLife.minutes(in: key) ?? (key.contains("week") ? 15 : 10)
+            guard let minutes = EdithLife.minutes(in: key) else {
+                speakResponse("Combien de minutes ? Dis par exemple dix minutes. Je n’impose pas une durée.")
+                return true
+            }
             EdithLife.shared.startAlbum(minutes: minutes)
-            startAlbumCapture()
-            speakResponse("Session album de \(minutes) minutes. Capteurs visuels liés au flux déjà autorisé. Dis « Pause », « Reprends » ou « Termine ».")
+            if await detailedFrame() != nil {
+                startAlbumCapture()
+                speakResponse("Session album de \(minutes) minutes. Capteur visuel des lunettes actif. Informe les personnes présentes. Rien n’est publié.")
+            } else {
+                speakResponse("Session de \(minutes) minutes ouverte, capture périodique indisponible. Dis « Utilise les souvenirs » ou « Utilise les photos autorisées ». Je ne simule pas les instants manquants.")
+            }
             return true
         }
         if key.contains("trente dernieres secondes") {
@@ -90,7 +97,11 @@ extension VoiceAgentViewModel {
             return await makeLocalFilm()
         }
         if key.contains("explore avec moi") || key.contains("organise une balade") {
-            speakResponse(await EdithLife.shared.walkIdeas(minutes: 30))
+            guard let minutes = EdithLife.minutes(in: key) else {
+                speakResponse("Combien de minutes as-tu, aller-retour compris ?")
+                return true
+            }
+            speakResponse(await EdithLife.shared.walkIdeas(minutes: minutes))
             return true
         }
         if key.contains("pourquoi cette rue") || key.contains("ressemblait cette place") {
@@ -117,7 +128,8 @@ extension VoiceAgentViewModel {
             guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
             let facts = await EdithQuality.facts(image)
             if key.contains("jaunissent") {
-                speakResponse("Je peux décrire le jaunissement visible. Ce n’est pas un diagnostic de plante.")
+                let seen = facts.labels.isEmpty && facts.text.isEmpty ? "Aucun jaunissement assez lisible." : "Indices visibles : \(facts.labels) \(String(facts.text.prefix(80)))."
+                speakResponse(seen + " Ce n’est pas un diagnostic de plante.")
                 return true
             }
             speakResponse(EdithCatalog.nature(facts.labels, text: facts.text))

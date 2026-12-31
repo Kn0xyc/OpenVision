@@ -85,7 +85,9 @@ final class EdithTalk: ObservableObject {
 
     func suggestedReply(objection: String, dossier: String) -> String {
         let base = dossier.isEmpty ? "Je n’ai pas de dossier sélectionné." : "D’après le dossier local : \(String(dossier.prefix(160)))."
-        return "Suggestion courte, non envoyée. \(base) Tu peux répondre : « Je vérifie ce point et je te confirme. » Objection entendue : \(String(objection.prefix(120)))."
+        let heard = objection.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reply = heard.isEmpty ? "Je n’ai pas d’objection récente à reformuler." : "Tu peux répondre : « Sur ce point, \(String(heard.prefix(80))), je vérifie et je te confirme. »"
+        return "Suggestion courte, non envoyée. \(base) \(reply)"
     }
 
     static func detectedLanguage(_ text: String) -> String {

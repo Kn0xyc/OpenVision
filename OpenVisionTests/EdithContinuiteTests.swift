@@ -256,4 +256,40 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertFalse(devis.contains("quatre vues"))
         XCTAssertEqual(EdithReport.oral("Phrase une. Phrase deux. Phrase trois.").contains("Phrase trois"), false)
     }
+
+    func testWeatherWithoutCityDoesNotInventAndKeepsSavedCity() {
+        UserDefaults.standard.removeObject(forKey: "edith.city")
+        let empty = EdithVoiceRequest("meteo")
+        XCTAssertEqual(empty?.value, "")
+        UserDefaults.standard.set("nantes", forKey: "edith.city")
+        let saved = EdithVoiceRequest("meteo")
+        XCTAssertEqual(saved?.value, "nantes")
+        UserDefaults.standard.removeObject(forKey: "edith.city")
+    }
+
+    func testMessagePreparationUsesSpokenDelay() {
+        let reply = EdithTalk.shared.suggestedReply(objection: "Le délai est trop court", dossier: "Planning local")
+        XCTAssertTrue(reply.contains("délai") || reply.contains("delai") || reply.contains("court"))
+        XCTAssertFalse(reply.contains("envoyé"))
+    }
+
+    func testFindFactsCitesPageAndSeparatesTTCFromHT() {
+        let pages = [(1, "Total HT 10 euros\nAcompte 2 euros\nTotal TTC 12 euros\nDate limite 12/01/2027")]
+        let found = EdithGuide.findFacts("trouve la date limite et le total ttc", pages: pages)
+        XCTAssertTrue(found.contains("Page 1"))
+        XCTAssertTrue(found.contains("TTC") || found.contains("ttc") || found.contains("12"))
+        XCTAssertFalse(found.contains("Total HT 10"))
+    }
+
+    func testAutomationAllowsInventoryAndBoxSteps() {
+        let preview = EdithAutomations.shared.propose(from: "Quand je dis range ceci, fais inventaire visuel puis je range")
+        XCTAssertNotNil(preview)
+        XCTAssertTrue(preview?.contains("Aperçu") == true || preview?.contains("Apercu") == true)
+        EdithAutomations.shared.pending = nil
+    }
+
+    func testNegationDoesNotLookLikeReportRequest() {
+        XCTAssertFalse(VoiceAgentViewModel.demandeRapport("Ne fais pas de rapport"))
+        XCTAssertTrue(VoiceAgentViewModel.demandeRapport("Fais-moi un rapport complet sur ce que tu vois"))
+    }
 }

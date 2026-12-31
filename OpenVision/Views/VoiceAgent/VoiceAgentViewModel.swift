@@ -1160,6 +1160,9 @@ final class VoiceAgentViewModel: ObservableObject {
         afficherRapport = true
         let oral = EdithReport.oral(text)
         speakResponse(spokenPrefix + (oral.isEmpty ? String(text.prefix(280)) : oral) + " Dis « Lis le rapport » pour le détail. Rapport prêt. Dis si tu veux le classer.")
+        if EdithCatalog.shared.canSuggest() {
+            EdithCatalog.shared.noteSuggestion("rapport prêt, classement facultatif")
+        }
     }
 
     private func sendCommand(_ command: String) async {
@@ -3492,6 +3495,13 @@ extension VoiceAgentViewModel {
         if key.hasPrefix("supprime l automatisation ") {
             let name = EdithPhrase.payload(original: original, after: ["supprime l’automatisation ", "supprime l automatisation "])
             speakResponse(EdithAutomations.shared.remove(name.isEmpty ? original : name))
+            return true
+        }
+        if key.hasPrefix("modifie l automatisation ") {
+            let payload = EdithPhrase.payload(original: original, after: ["modifie l’automatisation ", "modifie l automatisation "])
+            let parts = payload.components(separatedBy: " fais ")
+            let steps = parts.count == 2 ? parts[1].replacingOccurrences(of: " puis ", with: "|").split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) } : []
+            speakResponse(parts.count == 2 ? EdithAutomations.shared.modify(parts[0], steps: steps) : "Dis le nom puis « fais » puis les étapes.")
             return true
         }
         if key.hasPrefix("renomme l automatisation ") {

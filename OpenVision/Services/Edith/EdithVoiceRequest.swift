@@ -9,15 +9,29 @@ struct EdithVoiceRequest {
         if let item = fixed[phrase] { route = item; value = ""; return }
         let prefixes: [(String, EdithEndpoint)] = [("meteo a ", .weather), ("quel temps fait il a ", .weather),
             ("recherche sur le web ", .search), ("localise la ville de ", .geocode)]
+        if phrase == "meteo" || phrase == "quel temps fait il" || phrase == "quelle meteo" {
+            route = .weather
+            value = UserDefaults.standard.string(forKey: "edith.city") ?? ""
+            return
+        }
         guard let (prefix, item) = prefixes.first(where: { phrase.hasPrefix($0.0) }) else { return nil }
         route = item
         value = String(phrase.dropFirst(prefix.count))
         guard !value.isEmpty else { return nil }
+        if item == .weather || item == .geocode {
+            UserDefaults.standard.set(value, forKey: "edith.city")
+        }
     }
 
     @MainActor func run() async throws -> String {
         let relay = EdithRelay.shared
         guard EdithPlugins.shared.enabled(route) else { throw RelayProblem("Plugin désactivé.") }
+        if route == .weather && !EdithPlugins.shared.enabled(.geocode) {
+            throw RelayProblem("Le géocodage est coupé. Nomme une ville seulement après avoir réactivé « Localiser un lieu », ou enregistre d’abord une ville.")
+        }
+        if (route == .weather || route == .geocode) && value.isEmpty {
+            throw RelayProblem("Aucune ville enregistrée. Dis « Météo à » suivi d’une ville. Je n’active pas la localisation.")
+        }
         if !relay.available { await relay.refresh() }
         typealias Row = [String: Any]
         func rows(_ data: Data) throws -> [Row] {

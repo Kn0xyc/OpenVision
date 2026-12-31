@@ -102,6 +102,7 @@ enum EdithRegistry {
                 return ("désactivé", "Le plugin relais est coupé.")
             }
             if EdithPrivacy.offline { return ("hors connexion", "Le mode sans réseau bloque le relais.") }
+            if !EdithRelay.shared.available { return ("temporairement indisponible", "Le relais n’a pas encore répondu. L’URL déjà saisie est conservée.") }
             return ("prêt", "Le relais reste soumis à l’URL et à la clé déjà saisies.")
         }
         if !EdithPlugins.shared.enabled(action.plugin) {

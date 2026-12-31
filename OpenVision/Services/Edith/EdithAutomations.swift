@@ -49,8 +49,29 @@ final class EdithAutomations: ObservableObject {
         "propose un diner", "sans four", "relis les points urgents",
         "retire la derniere photo", "classe le rapport",
         "reconstitue ma journee", "extrais la palette",
-        "etat des plugins", "que peux tu faire sans reseau"
+        "etat des plugins", "que peux tu faire sans reseau",
+        "memorise cette vue", "inventaire visuel", "je range",
+        "lis ce document", "lis le code"
     ]
+
+    func modify(_ name: String, steps: [String]) -> String {
+        let key = EdithDesk.normalize(name)
+        guard let index = items.firstIndex(where: { $0.name.contains(key) || $0.trigger.contains(key) }) else {
+            return "Automatisation introuvable."
+        }
+        var checked: [String] = []
+        for step in steps {
+            guard let allowed = Self.allowedSteps.first(where: { step.contains($0) || $0.contains(step) }) else {
+                return "Étape refusée : \(step)."
+            }
+            checked.append(allowed)
+        }
+        guard !checked.isEmpty else { return "Aucune étape valide." }
+        items[index].steps = checked
+        items[index].history.append("modifiée")
+        persist()
+        return "Automatisation « \(items[index].name) » modifiée. Aperçu : \(checked.joined(separator: " puis "))."
+    }
 
     private(set) var items: [EdithAutomation] = []
     var pending: EdithAutomation?
