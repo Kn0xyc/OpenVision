@@ -22,6 +22,24 @@ enum EdithQuality {
         var textHeight: CGFloat
         var cutEdges: Bool
         var tilted: Bool
+        var cutLeft = false
+        var cutRight = false
+        var cutTop = false
+        var cutBottom = false
+    }
+
+    static func framingAdvice(_ report: Report) -> String {
+        var sides: [String] = []
+        if report.cutLeft { sides.append("le bord gauche") }
+        if report.cutRight { sides.append("le bord droit") }
+        if report.cutTop { sides.append("le haut") }
+        if report.cutBottom { sides.append("le bas") }
+        if sides.isEmpty {
+            return report.usable
+                ? "Cadrage suffisant. Tu peux demander la capture."
+                : report.advice
+        }
+        return "Avant capture, recadre " + sides.joined(separator: " et ") + ". " + report.advice
     }
 
     static func assess(_ data: Data) -> Report {
@@ -55,15 +73,27 @@ enum EdithQuality {
         let textHeight = smallestText(data)
         if textHeight > 0 && textHeight < 0.012 { advice.append("Les caractères sont trop petits. Rapproche le document.") }
         let boxes = textBoxes(data)
-        let cut = boxes.contains { $0.minX < 0.02 || $0.minY < 0.02 || $0.maxX > 0.98 || $0.maxY > 0.98 }
-        if cut { advice.append("Des bords du texte sont coupés. Cadre toute la page.") }
+        let cutLeft = boxes.contains { $0.minX < 0.02 }
+        let cutRight = boxes.contains { $0.maxX > 0.98 }
+        let cutBottom = boxes.contains { $0.minY < 0.02 }
+        let cutTop = boxes.contains { $0.maxY > 0.98 }
+        let cut = cutLeft || cutRight || cutTop || cutBottom
+        if cut {
+            var sides: [String] = []
+            if cutLeft { sides.append("gauche") }
+            if cutRight { sides.append("droit") }
+            if cutTop { sides.append("haut") }
+            if cutBottom { sides.append("bas") }
+            advice.append("Texte coupé côté " + sides.joined(separator: ", ") + ". Cadre toute la page.")
+        }
         let tilted = abs(documentAngle(data)) > 0.18
         if tilted { advice.append("Le document est incliné. Tiens-le plus droit.") }
         let usable = brightness >= 32 && brightness <= 236 && sharpness >= 6 && contrast >= 12
         if advice.isEmpty { advice.append("Qualité suffisante pour une lecture locale.") }
         return Report(usable: usable, advice: advice.joined(separator: " "), sharpness: sharpness,
                       brightness: brightness, contrast: contrast, textHeight: textHeight,
-                      cutEdges: cut, tilted: tilted)
+                      cutEdges: cut, tilted: tilted, cutLeft: cutLeft, cutRight: cutRight,
+                      cutTop: cutTop, cutBottom: cutBottom)
     }
 
     static func prepared(_ data: Data) -> Data {

@@ -65,6 +65,12 @@ struct OpenVisionApp: App {
                 MetricsCollector.shared.restoreAtLaunch()
             }
             .onOpenURL { url in
+                if url.isFileURL {
+                    Task { @MainActor in
+                        _ = EdithShare.shared.accept(url)
+                    }
+                    return
+                }
                 handleURL(url)
             }
         }

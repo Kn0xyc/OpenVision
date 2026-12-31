@@ -107,6 +107,9 @@ enum EdithField {
         guard (8...14).contains(digits.count) else {
             return "Code lu : \(code). Ce n’est pas un code produit standard. Aucune adresse n’a été ouverte."
         }
+        if EdithPrivacy.offline {
+            return EdithPrivacy.refuseRemote("L’identification produit")
+        }
         guard UserDefaults.standard.bool(forKey: "edith.produits") else {
             return "Code lu : \(digits). Identification produit désactivée. Active-la dans Plugins si tu veux une recherche Open Food Facts. Aucune adresse n’a été ouverte."
         }

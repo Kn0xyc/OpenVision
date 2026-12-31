@@ -107,6 +107,31 @@ final class EdithVoiceTests: XCTestCase {
         XCTAssertEqual(EdithSession.publicStatus("Écoute interrompue"), "Écoute interrompue")
     }
 
+    func testComparatifLocalHelpers() {
+        XCTAssertEqual(EdithGuide.pageNumber("trois"), 3)
+        XCTAssertEqual(EdithGuide.pageNumber("12"), 12)
+        var seen = Set<String>()
+        XCTAssertEqual(EdithGuide.newLines("Bonjour\nBonjour\nSuite", seen: &seen), ["Bonjour", "Suite"])
+        XCTAssertTrue(EdithGuide.newLines("Bonjour", seen: &seen).isEmpty)
+        let found = EdithGuide.findFacts("trouve la date limite et le total ttc", pages: [(1, "Date limite 12/01/2027\nTotal TTC 18 euros\nAcompte 5 euros")])
+        XCTAssertTrue(found.contains("12/01/2027"))
+        XCTAssertTrue(found.contains("TTC"))
+        XCTAssertFalse(found.contains("Acompte"))
+        XCTAssertTrue(EdithGuide.findFacts("trouve le total ttc", pages: [(1, "rien")]).contains("invente"))
+        XCTAssertEqual(EdithGuide.phones(in: "Appeler 06 12 34 56 78 ou 01 42 00 00 00").count, 2)
+        XCTAssertTrue(EdithTalk.shared.explainAcronym(in: "Le VLAN 10 est coupé").contains("VLAN"))
+        XCTAssertTrue(EdithInspect.shared.spokenMissing().contains("manquantes") || EdithInspect.shared.spokenMissing().contains("référence"))
+        XCTAssertFalse(EdithInspect.shared.completeAllowed())
+        EdithInspect.shared.reset()
+        let previous = EdithPrivacy.offline
+        EdithPrivacy.offline = true
+        XCTAssertTrue(EdithPrivacy.refuseRemote("La météo").contains("sans réseau"))
+        EdithPrivacy.offline = previous
+        XCTAssertEqual(EdithRegistry.action(for: "guide moi pour lire cet ecran")?.id, "assist.guide")
+        XCTAssertEqual(EdithRegistry.action(for: "quels plugins fonctionnent sans connexion")?.id, "help.offline")
+        XCTAssertTrue(EdithQuality.framingAdvice(EdithQuality.assess(sampleJPEG(color: .white, label: "BORD"))).count > 8)
+    }
+
     func testWeatherKeepsPlaceValue() {
         XCTAssertEqual(EdithVoiceRequest("quel temps fait il a saint etienne")?.value, "saint etienne")
         XCTAssertNil(EdithVoiceRequest("recherche sur le web"))

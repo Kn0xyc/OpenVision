@@ -19,7 +19,7 @@ struct EdithAction: Identifiable, Equatable {
 
 /// Registre commun : aide, catalogue, alias et disponibilité.
 enum EdithRegistry {
-    static let actions: [EdithAction] = session + help + report + scan + field + assist + relay + plugins
+    static let actions: [EdithAction] = session + help + report + scan + field + assist + memory + talk + inspect + daily + relay + plugins
 
     static func action(for key: String) -> EdithAction? {
         actions.first { $0.matches(key) }
@@ -53,7 +53,16 @@ enum EdithRegistry {
         parts.append(UserDefaults.standard.bool(forKey: "edith.rapports") ? "Rapports ChatGPT actifs" : "Rapports ChatGPT coupés")
         parts.append(UserDefaults.standard.bool(forKey: "edith.rapports.relais") ? "Rapports relais actifs" : "Rapports relais coupés")
         parts.append(UserDefaults.standard.bool(forKey: "edith.produits") ? "Identification produit active" : "Identification produit coupée")
+        parts.append(EdithPrivacy.offline ? "Mode sans réseau actif" : "Mode sans réseau inactif")
         return "Plugins. " + parts.joined(separator: ". ") + "."
+    }
+
+    @MainActor
+    static func offlinePluginsSpoken() -> String {
+        let local = available().filter { $0.plugin.hasPrefix("local.") || $0.plugin == "local.help" }
+        let names = Array(Set(local.map(\.title))).sorted()
+        if names.isEmpty { return "Aucun plugin local actif." }
+        return "Sans connexion : " + names.joined(separator: ", ") + ". Relais, ChatGPT, Hermes, météo et identification produit restent hors ligne seulement s’ils sont coupés ou si le mode sans réseau est actif."
     }
 
     @MainActor
@@ -110,7 +119,11 @@ enum EdithRegistry {
               examples: ["Quels plugins sont actifs ?"], usage: "Dit quels plugins sont allumés ou coupés.", risk: .low),
         .init(id: "help.how", plugin: "local.help", title: "Comment utiliser",
               aliases: ["comment utiliser"], examples: ["Comment utiliser le scan ?"],
-              usage: "Explique une commande. Ajoute le nom après « Comment utiliser ».", risk: .low)
+              usage: "Explique une commande. Ajoute le nom après « Comment utiliser ».", risk: .low),
+        .init(id: "help.offline", plugin: "local.help", title: "Plugins hors ligne",
+              aliases: ["quels plugins fonctionnent sans connexion", "plugins hors ligne", "plugins sans connexion"],
+              examples: ["Quels plugins fonctionnent sans connexion ?"],
+              usage: "Liste les plugins locaux réellement actifs, sans inventer un service distant.", risk: .low)
     ]
 
     private static let report: [EdithAction] = [
@@ -206,7 +219,124 @@ enum EdithRegistry {
               examples: ["Traduis cette étiquette"], usage: "Lit l’étiquette puis tente une traduction locale vers le français.", risk: .low),
         .init(id: "assist.zone", plugin: "local.zone", title: "Décrire une zone",
               aliases: ["que vois tu a gauche", "que vois tu a droite", "que vois tu en haut", "que vois tu en bas", "que vois tu au centre"],
-              examples: ["Que vois-tu à gauche ?"], usage: "Décrit le texte et les indices d’une zone de l’image.", risk: .low)
+              examples: ["Que vois-tu à gauche ?"], usage: "Décrit le texte et les indices d’une zone de l’image.", risk: .low),
+        .init(id: "assist.guide", plugin: "local.read", title: "Cadrage parlé",
+              aliases: ["guide moi pour lire cet ecran", "guide moi pour lire", "cadre cet ecran"],
+              examples: ["Guide-moi pour lire cet écran"], usage: "Indique le côté coupé avant toute capture.", risk: .low),
+        .init(id: "assist.sharp", plugin: "local.read", title: "Capture nette",
+              aliases: ["prends la des que c est net", "prends la des que cest net", "capture quand c est net"],
+              examples: ["Prends-la dès que c’est net"], usage: "Attend une vue plus nette et garde seulement celle-là.", risk: .low),
+        .init(id: "assist.lines", plugin: "local.read", title: "Lecture continue",
+              aliases: ["lis les lignes qui apparaissent", "lis les nouvelles lignes"],
+              examples: ["Lis les lignes qui apparaissent"], usage: "Lit seulement les nouvelles lignes, sans répétition.", risk: .low),
+        .init(id: "assist.select", plugin: "local.read", title: "Lecture sélective",
+              aliases: ["trouve la date limite et le total ttc", "trouve la date limite", "trouve le total ttc"],
+              examples: ["Trouve la date limite et le total TTC"], usage: "Cherche dans les lectures conservées, cite page et ligne, sans inventer HT, TTC ou acompte.", risk: .low),
+        .init(id: "assist.share", plugin: "local.read", title: "Capture partagée",
+              aliases: ["analyse cette capture d ecran", "analyse cette capture", "lis cette capture"],
+              examples: ["Analyse cette capture d’écran"], usage: "Lit une image partagée depuis Photos ou Fichiers, sans photographier l’écran.", risk: .low),
+        .init(id: "assist.lang", plugin: "local.read", title: "Langue automatique",
+              aliases: ["lis cet avis dans sa langue", "lis dans sa langue"],
+              examples: ["Lis cet avis dans sa langue"], usage: "Détecte la langue lue puis tente une synthèse française locale.", risk: .low),
+        .init(id: "assist.hand", plugin: "local.read", title: "Manuscrit",
+              aliases: ["relis ma note et epelle les doutes", "relis ma note"],
+              examples: ["Relis ma note et épelle les doutes"], usage: "Relit un manuscrit et épelle les mots peu sûrs.", risk: .low),
+        .init(id: "assist.phone", plugin: "local.read", title: "Numéro affiché",
+              aliases: ["prepare un appel au numero affiche", "lis le numero affiche"],
+              examples: ["Prépare un appel au numéro affiché"], usage: "Extrait les numéros, demande lequel, relit, puis ouvre le composeur seulement après accord.", risk: .confirm),
+        .init(id: "assist.zoomref", plugin: "local.report", title: "Zoom sur la même photo",
+              aliases: ["sur la meme photo zoome sur la reference", "zoome sur la reference"],
+              examples: ["Sur la même photo, zoome sur la référence"], usage: "Recadre les pixels de la photo déjà prise, sans nouvelle capture.", risk: .low)
+    ]
+
+    private static let memory: [EdithAction] = [
+        .init(id: "memory.inventory", plugin: "local.memory", title: "Inventaire visuel",
+              aliases: ["retiens ce qui est sur ce bureau", "inventaire visuel", "memorise cette vue"],
+              examples: ["Retiens ce qui est sur ce bureau"], usage: "Enregistre objets, texte, date et photo locale. Les objets n’ont pas besoin d’être dictés.", risk: .low),
+        .init(id: "memory.last", plugin: "local.memory", title: "Dernière apparition",
+              aliases: [], examples: ["Où ai-je vu mon adaptateur USB-C ?"],
+              usage: "Donne la dernière observation datée et sa source, jamais une position actuelle.", risk: .low),
+        .init(id: "memory.learn", plugin: "local.memory", title: "Objet personnel",
+              aliases: [], examples: ["Apprends à reconnaître ma télécommande"],
+              usage: "Enregistre plusieurs angles, reconnaît par ressemblance locale, permet l’oubli volontaire.", risk: .low),
+        .init(id: "memory.sweep", plugin: "local.find", title: "Balayage nommé",
+              aliases: [], examples: ["Cherche le carton bleu pendant que je tourne"],
+              usage: "Cherche une cible nommée pendant que tu tournes, l’annonce à gauche ou à droite, et la reprend après perte.", risk: .low),
+        .init(id: "memory.remind", plugin: "local.memory", title: "Rappel avec photo",
+              aliases: [], examples: ["À dix-huit heures rappelle-moi cette photo"],
+              usage: "Programme un rappel local lié à la photo conservée.", risk: .confirm),
+        .init(id: "memory.watch", plugin: "local.watch", title: "Veille visuelle",
+              aliases: ["active la veille visuelle", "arrete la veille visuelle"],
+              examples: ["Active la veille visuelle"], usage: "Signale un changement de scène au premier plan. Une image fixe reste silencieuse.", risk: .low),
+        .init(id: "memory.when", plugin: "local.watch", title: "Surveillance conditionnelle",
+              aliases: [], examples: ["Quand le voyant devient orange, préviens-moi"],
+              usage: "Surveille une condition locale démarrée à la voix, alerte une fois, s’arrête à la demande.", risk: .low)
+    ]
+
+    private static let talk: [EdithAction] = [
+        .init(id: "talk.pair", plugin: "local.translate", title: "Interprète",
+              aliases: [], examples: ["Traduis entre français et italien"],
+              usage: "Traduit dans les deux sens selon la langue détectée. Dépend des packs installés.", risk: .low),
+        .init(id: "talk.in", plugin: "local.translate", title: "Traduction entrante",
+              aliases: ["traduis seulement ce qu il dit", "traduis ce qu il dit"],
+              examples: ["Traduis seulement ce qu’il dit"], usage: "Traduit la parole entendue vers le français. La sortie suit l’audio actuel des lunettes ou de l’iPhone.", risk: .low),
+        .init(id: "talk.caption", plugin: "local.translate", title: "Sous-titres traduits",
+              aliases: ["affiche en francais ce qu il dit"],
+              examples: ["Affiche en français ce qu’il dit"], usage: "Affiche original et traduction sur l’iPhone.", risk: .low),
+        .init(id: "talk.stop", plugin: "local.translate", title: "Arrêter l’interprète",
+              aliases: ["arrete l interprete", "arrete la traduction"],
+              examples: ["Arrête l’interprète"], usage: "Quitte le mode interprète.", risk: .low),
+        .init(id: "talk.meet", plugin: "local.talk", title: "Préparer un rendez-vous",
+              aliases: [], examples: ["Prépare-moi pour la réunion de dix heures"],
+              usage: "Croise le calendrier autorisé et les notes locales, avec sources.", risk: .low),
+        .init(id: "talk.acronym", plugin: "local.talk", title: "Acronyme",
+              aliases: ["explique le dernier acronyme"],
+              examples: ["Explique le dernier acronyme"], usage: "Explique le dernier acronyme à partir d’un lexique local, ou dit que le contexte manque.", risk: .low),
+        .init(id: "talk.reply", plugin: "local.talk", title: "Réponse assistée",
+              aliases: ["suggere une reponse courte a cette objection", "suggere une reponse"],
+              examples: ["Suggère une réponse courte à cette objection"], usage: "Propose une réponse locale. Rien n’est envoyé au correspondant.", risk: .low),
+        .init(id: "talk.tasks", plugin: "local.talk", title: "Décisions vers tâches",
+              aliases: ["transforme les decisions en taches"],
+              examples: ["Transforme les décisions en tâches"], usage: "Propose des tâches à valider. Responsable et date seulement s’ils sont exprimés.", risk: .confirm),
+        .init(id: "talk.prompt", plugin: "local.talk", title: "Souffleur",
+              aliases: ["souffle moi le prochain point", "souffle le prochain point"],
+              examples: ["Souffle-moi le prochain point"], usage: "Lit seulement le point en cours de la liste préparée.", risk: .low),
+        .init(id: "talk.offline", plugin: "local.help", title: "Mode sans réseau",
+              aliases: ["passe en mode sans reseau", "mode sans reseau", "quitte le mode sans reseau", "etat du mode sans reseau"],
+              examples: ["Passe en mode sans réseau"], usage: "Refuse tout repli distant. Dictée, OCR et aide locale restent disponibles.", risk: .low)
+    ]
+
+    private static let inspect: [EdithAction] = [
+        .init(id: "inspect.guide", plugin: "local.field", title: "Procédure guidée",
+              aliases: ["guide moi avec le manuel de ce modele", "guide moi avec le manuel"],
+              examples: ["Guide-moi avec le manuel de ce modèle"], usage: "Associe l’étape en cours à la page scannée correspondante.", risk: .low),
+        .init(id: "inspect.branch", plugin: "local.field", title: "Inspection conditionnelle",
+              aliases: ["le voyant est orange adapte la suite", "adapte la suite"],
+              examples: ["Le voyant est orange, adapte la suite"], usage: "Propose une branche du manuel local puis demande confirmation. Aucune action matériel.", risk: .confirm),
+        .init(id: "inspect.missing", plugin: "local.field", title: "Preuves obligatoires",
+              aliases: ["quelle photo manque pour finir", "quelle photo manque"],
+              examples: ["Quelle photo manque pour finir ?"], usage: "Refuse de déclarer l’inspection complète si une vue obligatoire manque.", risk: .low),
+        .init(id: "inspect.compare", plugin: "local.field", title: "Comparer avec un jour",
+              aliases: ["compare cette baie avec lundi"],
+              examples: ["Compare cette baie avec lundi"], usage: "Compare deux lectures datées, cite les sources, signale les écarts d’angle possibles.", risk: .low)
+    ]
+
+    private static let daily: [EdithAction] = [
+        .init(id: "daily.shop", plugin: "local.daily", title: "Liste de courses",
+              aliases: [], examples: ["Ajoute du lait à ma liste de courses"],
+              usage: "Ajoute un article après confirmation, vérifie la liste, évite le doublon.", risk: .confirm),
+        .init(id: "daily.msg", plugin: "local.daily", title: "Préparer un message",
+              aliases: ["prepare un message pour annoncer mon retard"],
+              examples: ["Prépare un message pour annoncer mon retard"], usage: "Prépare le texte, demande accord, n’annonce pas un envoi sans preuve.", risk: .confirm),
+        .init(id: "daily.media", plugin: "local.daily", title: "Pause média",
+              aliases: ["mets en pause puis reprends", "mets en pause", "reprends la lecture media"],
+              examples: ["Mets en pause puis reprends"], usage: "Pilote le lecteur système s’il est disponible. N’ouvre pas une app à la place.", risk: .low),
+        .init(id: "daily.route", plugin: "local.daily", title: "Itinéraire",
+              aliases: ["guide moi a pied a mon rendez vous"],
+              examples: ["Guide-moi à pied à mon rendez-vous"], usage: "Prend le lieu du calendrier, demande confirmation, puis ouvre Plans.", risk: .confirm),
+        .init(id: "daily.pace", plugin: "local.daily", title: "Allure",
+              aliases: ["donne mon allure tous les kilometres", "arrete l allure"],
+              examples: ["Donne mon allure tous les kilomètres"], usage: "Suit la distance sur demande et exclut les pauses.", risk: .low)
     ]
 
     private static let relay: [EdithAction] = EdithEndpoint.allCases.map { route in

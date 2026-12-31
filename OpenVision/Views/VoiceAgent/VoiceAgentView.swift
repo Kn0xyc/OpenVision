@@ -111,11 +111,19 @@ struct VoiceAgentView: View {
         .animation(.easeInOut(duration: 0.35), value: viewModel.userTranscript.isEmpty)
         .animation(.easeInOut(duration: 0.35), value: viewModel.aiTranscript.isEmpty)
         .overlay(alignment: .bottom) {
-            if !glassesManager.metaCaption.isEmpty {
-                Text(verbatim: glassesManager.metaCaption)
-                    .font(.callout.weight(.medium)).lineLimit(3).multilineTextAlignment(.center)
-                    .foregroundStyle(.white).padding(10).background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
-                    .padding(.horizontal).padding(.bottom, 92).allowsHitTesting(false)
+            if !glassesManager.metaCaption.isEmpty || !viewModel.captionOriginal.isEmpty {
+                VStack(spacing: 4) {
+                    if !glassesManager.metaCaption.isEmpty {
+                        Text(verbatim: glassesManager.metaCaption)
+                    }
+                    if !viewModel.captionOriginal.isEmpty {
+                        Text(verbatim: viewModel.captionOriginal).foregroundStyle(.white.opacity(0.8))
+                        Text(verbatim: viewModel.captionTranslated)
+                    }
+                }
+                .font(.callout.weight(.medium)).lineLimit(4).multilineTextAlignment(.center)
+                .foregroundStyle(.white).padding(10).background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal).padding(.bottom, 92).allowsHitTesting(false)
             }
         }
         .sheet(isPresented: $viewModel.showDesk) { EdithPanel(model: viewModel) }

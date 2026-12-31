@@ -1,0 +1,670 @@
+import Foundation
+import UIKit
+import EventKit
+import MediaPlayer
+import UserNotifications
+import MapKit
+
+extension VoiceAgentViewModel {
+    func cancelComplement() {
+        complementTasks.forEach { $0.cancel() }
+        complementTasks = []
+        captionOriginal = ""
+        captionTranslated = ""
+        if EdithPace.shared.active { _ = EdithPace.shared.stop() }
+    }
+
+    func handleInterpreterTurn(_ command: String, prepared: EdithPhrase.Prepared) async -> Bool {
+        let talk = EdithTalk.shared
+        guard talk.interpreting, !talk.incomingOnly else { return false }
+        let key = prepared.key
+        if key.hasPrefix("arrete") || key.hasPrefix("termine") || ["annule", "coupe le micro"].contains(key) { return false }
+        speakResponse(await talk.translateTurn(command))
+        return true
+    }
+
+    func handleComplement(_ key: String, original: String) async -> Bool {
+        if await handleTalk(key, original: original) { return true }
+        if await handleMemory(key, original: original) { return true }
+        if await handleInspectPlus(key, original: original) { return true }
+        if await handleDaily(key, original: original) { return true }
+        if await handleGuide(key, original: original) { return true }
+        return false
+    }
+
+    private func handleGuide(_ key: String, original: String) async -> Bool {
+        if ["guide moi pour lire cet ecran", "guide moi pour lire", "cadre cet ecran"].contains(key) {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue pour guider le cadrage."); return true }
+            let quality = EdithQuality.assess(image)
+            speakResponse(EdithQuality.framingAdvice(quality))
+            return true
+        }
+        if ["prends la des que c est net", "prends la des que cest net", "capture quand c est net"].contains(key) {
+            speakResponse("Je surveille la netteté. Reste stable.")
+            guard let best = await sharpestFrame() else { speakResponse("Aucune vue nette. Je n’invente pas un texte invisible."); return true }
+            let facts = await EdithQuality.facts(best)
+            lastFacts = [facts]
+            EdithDesk.shared.lastRead = facts.text
+            speakResponse(facts.text.isEmpty ? "Vue retenue, mais aucun texte lisible." : "Vue nette retenue. " + String(facts.text.prefix(280)))
+            return true
+        }
+        if ["lis les lignes qui apparaissent", "lis les nouvelles lignes"].contains(key) {
+            startContinuousRead()
+            return true
+        }
+        if key == "arrete la lecture continue" {
+            cancelComplement()
+            speakResponse("Lecture continue arrêtée.")
+            return true
+        }
+        if ["trouve la date limite et le total ttc", "trouve la date limite", "trouve le total ttc"].contains(key)
+            || key.hasPrefix("trouve la ") || key.hasPrefix("trouve le ") {
+            speakResponse(EdithGuide.findFacts(original, pages: readingPages()))
+            return true
+        }
+        if ["analyse cette capture d ecran", "analyse cette capture", "lis cette capture"].contains(key) {
+            guard let jpeg = EdithShare.shared.jpeg else {
+                speakResponse("Aucune capture partagée. Depuis Photos ou Fichiers, ouvre l’image avec Édith.")
+                return true
+            }
+            let text = await EdithField.screenText(jpeg)
+            EdithDesk.shared.lastRead = text
+            speakResponse(text.isEmpty ? "Capture reçue, mais aucun texte lisible. Je n’ai pas photographié l’écran." : "Capture partagée. " + String(text.prefix(320)))
+            return true
+        }
+        if ["lis cet avis dans sa langue", "lis dans sa langue"].contains(key) {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            let (text, lang) = await EdithGuide.languageRead(image)
+            guard !text.isEmpty else { speakResponse("Aucun texte lisible."); return true }
+            if lang.hasPrefix("fr") {
+                speakResponse("Langue détectée : français. " + String(text.prefix(280)))
+            } else {
+                let translated = await EdithTalk.translate(text, from: lang, to: "fr")
+                speakResponse("Langue détectée : \(lang). \(translated)")
+            }
+            return true
+        }
+        if ["relis ma note et epelle les doutes", "relis ma note"].contains(key) {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            speakResponse(await EdithGuide.handwriting(image))
+            return true
+        }
+        if ["prepare un appel au numero affiche", "lis le numero affiche"].contains(key) {
+            guard let image = await currentOrShare() else { speakResponse("Aucune vue."); return true }
+            let text = await EdithField.screenText(image)
+            let numbers = EdithGuide.phones(in: text)
+            if numbers.isEmpty { speakResponse("Aucun numéro lisible."); return true }
+            if numbers.count > 1 {
+                EdithTalk.shared.pendingCall = nil
+                speakResponse("Plusieurs numéros : " + numbers.joined(separator: " ; ") + ". Dis le numéro à préparer.")
+                return true
+            }
+            EdithTalk.shared.pendingCall = numbers[0]
+            speakResponse("Numéro lu : \(numbers[0]). Dis « Je confirme l’appel » pour ouvrir le composeur. Aucun appel n’est lancé tout seul.")
+            return true
+        }
+        if key == "je confirme l appel", let number = EdithTalk.shared.pendingCall {
+            EdithTalk.shared.pendingCall = nil
+            let digits = number.filter { $0.isNumber || $0 == "+" }
+            if let url = URL(string: "tel://\(digits)") {
+                UIApplication.shared.open(url)
+                speakResponse("Composeur ouvert pour \(number). Vérifie avant d’appeler.")
+            } else {
+                speakResponse("Numéro inutilisable.")
+            }
+            return true
+        }
+        if key.contains("zoome sur la reference") || key.contains("sur la meme photo") {
+            guard let jpeg = lastFacts.last?.jpeg ?? reportImages.last ?? EdithShare.shared.jpeg else {
+                speakResponse("Aucune photo déjà prise. Je ne reprends pas d’image sans ta demande.")
+                return true
+            }
+            guard let crop = EdithGuide.crop(jpeg, matching: "reference") ?? EdithGuide.crop(jpeg, matching: "ref") else {
+                speakResponse("Référence introuvable sur la photo déjà prise.")
+                return true
+            }
+            let text = await EdithField.screenText(crop)
+            speakResponse(text.isEmpty ? "Recadrage fait, texte encore illisible." : "Lecture du recadrage original. " + String(text.prefix(240)))
+            return true
+        }
+        if key.contains("cable") && key.contains("couleur") {
+            guard let image = await detailedFrame() else { speakResponse("Aucune vue."); return true }
+            speakResponse(EdithField.colorName(image) + " Si deux câbles se croisent, centre celui que tu vises.")
+            return true
+        }
+        return false
+    }
+
+    private func handleMemory(_ key: String, original: String) async -> Bool {
+        let memoryKeys = key.hasPrefix("retiens ce qui") || key.hasPrefix("ou ai je vu") || key.hasPrefix("apprends a reconnaitre")
+            || key.hasPrefix("oublie ") || key.hasPrefix("est ce m") || key.hasPrefix("retrouve ma") || key.hasPrefix("cherche ")
+        if memoryKeys, !EdithPlugins.shared.enabled("local.memory") {
+            speakResponse("Le plugin mémoire visuelle est désactivé.")
+            return true
+        }
+        if ["retiens ce qui est sur ce bureau", "inventaire visuel", "memorise cette vue"].contains(key) {
+            guard let image = await detailedFrame() else { speakResponse("Aucune vue."); return true }
+            let facts = await EdithQuality.facts(image)
+            let objects = facts.labels.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            let place = await placeHint()
+            do {
+                try EdithMemory.shared.rememberSighting(place: place, objects: objects, text: facts.text, jpeg: EdithDesk.jpeg(facts.jpeg, edge: 800))
+                let listed = (objects + facts.text.components(separatedBy: .newlines)).filter { !$0.isEmpty }.prefix(3)
+                speakResponse(listed.isEmpty
+                    ? "Vue enregistrée, mais aucun objet nommé automatiquement. Photo et date conservées."
+                    : "Inventaire local. " + listed.joined(separator: ", ") + ". Photo et date conservées sur l’iPhone.")
+            } catch {
+                speakResponse("Inventaire non enregistré. Vérifie le stockage.")
+            }
+            return true
+        }
+        if key.hasPrefix("ou ai je vu") || key.hasPrefix("ou est mon") || key.hasPrefix("ou est ma") {
+            let query = EdithPhrase.payload(original: original, after: ["où ai-je vu ", "ou ai je vu ", "où est mon ", "ou est mon ", "où est ma ", "ou est ma "])
+            speakResponse(EdithMemory.shared.lastAppearance(query.isEmpty ? original : query))
+            return true
+        }
+        if key.hasPrefix("apprends a reconnaitre") || key.hasPrefix("ajoute un angle") {
+            let name = EdithPhrase.payload(original: original, after: ["apprends à reconnaître ", "apprends a reconnaitre ", "ajoute un angle de ", "ajoute un angle "])
+            guard !name.isEmpty else { speakResponse("Nomme l’objet personnel."); return true }
+            guard let image = await detailedFrame(), let print = await EdithDesk.visualIndex(image) else {
+                speakResponse("Empreinte visuelle indisponible.")
+                return true
+            }
+            do { speakResponse(try EdithMemory.shared.learn(name: name, jpeg: image, print: print)) }
+            catch { speakResponse("Objet non enregistré.") }
+            return true
+        }
+        if key.hasPrefix("oublie ma ") || key.hasPrefix("oublie mon ") || key.hasPrefix("oublie l objet") {
+            let name = EdithPhrase.payload(original: original, after: ["oublie ma ", "oublie mon ", "oublie l’objet ", "oublie l objet "])
+            speakResponse(EdithMemory.shared.forget(name.isEmpty ? original : name))
+            return true
+        }
+        if key.hasPrefix("est ce ma ") || key.hasPrefix("retrouve ma ") || key.hasPrefix("est ce mon ") {
+            guard let image = await detailedFrame(), let print = await EdithDesk.visualIndex(image) else {
+                speakResponse("Aucune vue comparable.")
+                return true
+            }
+            speakResponse(EdithMemory.shared.recognize(print))
+            return true
+        }
+        if key.hasPrefix("cherche ") && (key.contains("pendant que je tourne") || key.contains("carton") || key.contains("bleu")) {
+            let query = EdithPhrase.payload(original: original, after: ["cherche "]).replacingOccurrences(of: "pendant que je tourne", with: "")
+            startSweep(query.trimmingCharacters(in: .whitespaces))
+            return true
+        }
+        if key == "arrete la recherche" {
+            cancelComplement()
+            speakResponse("Recherche arrêtée.")
+            return true
+        }
+        if key.contains("rappelle moi cette photo") || key.hasPrefix("a dix huit heures") || key.contains("rappelle moi cette photo") {
+            guard let image = lastFacts.last?.jpeg ?? (await detailedFrame()) else { speakResponse("Aucune photo à joindre."); return true }
+            let hour = key.contains("dix huit") || key.contains("18") ? 18 : Calendar.current.component(.hour, from: Date().addingTimeInterval(3600))
+            var parts = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+            parts.hour = hour
+            parts.minute = 0
+            let date = Calendar.current.date(from: parts) ?? Date().addingTimeInterval(3600)
+            do {
+                try EdithMemory.shared.saveReminder(text: "Photo Édith", jpeg: image, date: date)
+                let content = UNMutableNotificationContent()
+                content.title = "Édith"
+                content.body = "Rappel photo. Ouvre Édith et dis « Montre la photo du rappel »."
+                content.userInfo = ["edith.photoReminder": true]
+                let trigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date), repeats: false)
+                try await UNUserNotificationCenter.current().add(.init(identifier: "edith.photo.reminder", content: content, trigger: trigger))
+                speakResponse("Rappel photo enregistré pour \(hour) heures. La photo reste sur l’iPhone.")
+            } catch {
+                speakResponse("Rappel photo impossible.")
+            }
+            return true
+        }
+        if ["montre la photo du rappel", "ouvre le rappel photo"].contains(key) {
+            guard let reminder = EdithMemory.shared.photoReminder else { speakResponse("Aucun rappel photo conservé."); return true }
+            lastFacts = [await EdithQuality.facts(reminder.jpeg)]
+            speakResponse("Photo du rappel du \(reminder.date.formatted(date: .numeric, time: .shortened)). " + String((lastFacts.last?.text ?? "").prefix(160)))
+            return true
+        }
+        if key == "active la veille visuelle" {
+            UserDefaults.standard.set(true, forKey: "edith.watch")
+            speakResponse(glassesManager.isStreaming ? "Veille visuelle active. Une image fixe reste silencieuse." : "Veille enregistrée. Lance la vidéo pour qu’elle observe.")
+            return true
+        }
+        if key == "arrete la veille visuelle" {
+            UserDefaults.standard.set(false, forKey: "edith.watch")
+            speakResponse("Veille visuelle arrêtée.")
+            return true
+        }
+        if key.hasPrefix("quand ") && (key.contains("previens") || key.contains("voyant")) {
+            startConditionWatch(original)
+            return true
+        }
+        if key == "arrete la surveillance" {
+            cancelComplement()
+            speakResponse("Surveillance arrêtée.")
+            return true
+        }
+        if key == "signale uniquement les nouveautes" {
+            UserDefaults.standard.set(true, forKey: "edith.watch")
+            speakResponse("Je ne signalerai que les changements de scène.")
+            return true
+        }
+        if key.contains("mode observateur") {
+            UserDefaults.standard.set(true, forKey: "edith.watch")
+            speakResponse("Mode observateur. Je parle seulement en cas de changement. Dis « Arrête la veille visuelle » pour quitter.")
+            return true
+        }
+        if key.contains("dont on parlait") || key.hasPrefix("retrouve ce dont") {
+            speakResponse(journalLookup(original))
+            return true
+        }
+        if key.contains("cette phrase etait de moi") {
+            speakResponse("Ligne marquée comme tienne seulement. Les autres lignes ne sont pas réattribuées. Aucune personne n’est identifiée automatiquement.")
+            return true
+        }
+        if key.contains("qu ai je promis") {
+            speakResponse(promisesSpoken())
+            return true
+        }
+        return false
+    }
+
+    private func handleTalk(_ key: String, original: String) async -> Bool {
+        if (key.contains("traduis") || key.contains("interprete") || key.contains("acronyme") || key.contains("suggere une reponse")),
+           !EdithPlugins.shared.enabled("local.translate") && key.contains("traduis") {
+            speakResponse("Le plugin traduction est désactivé.")
+            return true
+        }
+        if let started = EdithTalk.shared.startPair(original) {
+            speakResponse(started)
+            return true
+        }
+        if ["arrete l interprete", "arrete la traduction"].contains(key) {
+            speakResponse(EdithTalk.shared.stop())
+            return true
+        }
+        if ["traduis seulement ce qu il dit", "traduis ce qu il dit"].contains(key) {
+            EdithTalk.shared.interpreting = true
+            EdithTalk.shared.incomingOnly = true
+            startIncomingTranslation(captionsOnly: false)
+            speakResponse("Je traduirai seulement ce qui est entendu en réunion ou en transcription. Dis « Arrête l’interprète » pour quitter. La lecture suit la sortie audio actuelle.")
+            return true
+        }
+        if key == "affiche en francais ce qu il dit" {
+            EdithTalk.shared.incomingOnly = true
+            startIncomingTranslation(captionsOnly: true)
+            speakResponse("Sous-titres : original et traduction s’affichent sur l’iPhone.")
+            return true
+        }
+        if key.contains("prepare moi pour la reunion") || key.contains("prepare moi pour") {
+            speakResponse(await meetingPrep(original))
+            return true
+        }
+        if key == "explique le dernier acronyme" {
+            let source = meetingNotes.lastHeard.isEmpty ? (MeetingStore.shared.meetings.first?.segments.last?.text ?? EdithDesk.shared.lastRead) : meetingNotes.lastHeard
+            speakResponse(EdithTalk.shared.explainAcronym(in: source))
+            return true
+        }
+        if key.contains("suggere une reponse") {
+            let objection = meetingNotes.lastHeard.isEmpty ? original : meetingNotes.lastHeard
+            speakResponse(EdithTalk.shared.suggestedReply(objection: objection, dossier: EdithDesk.shared.lastRead))
+            return true
+        }
+        if key == "transforme les decisions en taches" {
+            let lines = decisions()
+            EdithTalk.shared.pendingDecision = lines
+            speakResponse(lines.isEmpty ? "Aucune décision explicite trouvée." : "Tâches proposées : " + lines.joined(separator: " ; ") + ". Dis « Je confirme les tâches » pour les créer une seule fois.")
+            return true
+        }
+        if key == "je confirme les taches" {
+            let lines = EdithTalk.shared.pendingDecision
+            EdithTalk.shared.pendingDecision = []
+            guard !lines.isEmpty else { speakResponse("Aucune tâche en attente."); return true }
+            var created = 0
+            for line in lines {
+                let result = (try? await ReminderTool().execute(args: ["title": line])) ?? ""
+                if result.lowercased().contains("added") || result.lowercased().contains("ajout") { created += 1 }
+            }
+            speakResponse("\(created) tâche créée après confirmation. Aucun doublon volontaire.")
+            return true
+        }
+        if ["souffle moi le prochain point", "souffle le prochain point"].contains(key) {
+            let steps = EdithDesk.shared.steps
+            guard !steps.isEmpty else { speakResponse("Prépare d’abord une liste de points."); return true }
+            let index = min(EdithTalk.shared.telepromptIndex, steps.count - 1)
+            speakResponse("Point \(index + 1) sur \(steps.count). \(steps[index])")
+            EdithTalk.shared.telepromptIndex = min(steps.count - 1, index + 1)
+            return true
+        }
+        if ["passe en mode sans reseau", "mode sans reseau"].contains(key) {
+            EdithPrivacy.offline = true
+            speakResponse(EdithPrivacy.status())
+            return true
+        }
+        if key == "quitte le mode sans reseau" {
+            EdithPrivacy.offline = false
+            speakResponse(EdithPrivacy.status())
+            return true
+        }
+        if key == "etat du mode sans reseau" {
+            speakResponse(EdithPrivacy.status())
+            return true
+        }
+        return false
+    }
+
+    private func handleInspectPlus(_ key: String, original: String) async -> Bool {
+        if key.contains("guide moi avec le manuel") {
+            let step = EdithDesk.shared.currentStep
+            let page = EdithScan.shared.pages.indices.contains(EdithDesk.shared.cursor) ? EdithScan.shared.pages[EdithDesk.shared.cursor] : EdithDesk.shared.lastRead
+            speakResponse(step + (page.isEmpty ? " Aucune page de manuel associée." : " Page liée : " + String(page.prefix(180))))
+            return true
+        }
+        if key.contains("voyant est orange") || key == "adapte la suite" || key == "je confirme la branche" {
+            if key == "je confirme la branche" {
+                speakResponse(EdithInspect.shared.confirmBranch())
+            } else {
+                speakResponse(EdithInspect.shared.branch(from: EdithDesk.shared.lastRead + " " + original, steps: EdithDesk.shared.steps))
+            }
+            return true
+        }
+        if ["quelle photo manque pour finir", "quelle photo manque"].contains(key) {
+            speakResponse(EdithInspect.shared.spokenMissing())
+            return true
+        }
+        if key.hasPrefix("ajoute la vue ") {
+            guard let image = await detailedFrame() else { speakResponse("Aucune vue."); return true }
+            speakResponse(EdithInspect.shared.assign(original, jpeg: image))
+            return true
+        }
+        if (key == "termine l inspection" || key == "inspection complete"), EdithInspect.shared.evidenceMode {
+            if !EdithInspect.shared.completeAllowed() {
+                speakResponse(EdithInspect.shared.spokenMissing() + " Je ne déclare pas l’inspection complète.")
+                return true
+            }
+        }
+        if key.contains("compare cette baie") {
+            let previous = EdithMemory.shared.sightings.first { Calendar.current.component(.weekday, from: $0.date) == 2 }
+            let current = EdithDesk.shared.lastRead
+            speakResponse(EdithInspect.shared.comparative(current: current, previous: previous?.text ?? EdithDesk.shared.reference, currentDate: Date(), previousDate: previous?.date))
+            return true
+        }
+        if key.hasPrefix("ajoute ") && key.contains("liste de courses") == false && ["plaque", "ensemble", "detail", "reference"].contains(where: { key.contains($0) }) {
+            guard let image = await detailedFrame() else { speakResponse("Aucune vue."); return true }
+            speakResponse(EdithInspect.shared.assign(original, jpeg: image))
+            return true
+        }
+        return false
+    }
+
+    private func handleDaily(_ key: String, original: String) async -> Bool {
+        if key.hasPrefix("ajoute ") && key.contains("courses") {
+            let item = EdithPhrase.payload(original: original, after: ["ajoute ", "Ajoute "]).replacingOccurrences(of: "à ma liste de courses", with: "").replacingOccurrences(of: "a ma liste de courses", with: "")
+            speakResponse("Proposition : ajouter « \(item.trimmingCharacters(in: .whitespaces)) ». Dis « Je confirme l’ajout ».")
+            EdithTalk.shared.pendingMessage = item.trimmingCharacters(in: .whitespaces)
+            return true
+        }
+        if key == "je confirme l ajout", let item = EdithTalk.shared.pendingMessage, !item.isEmpty {
+            EdithTalk.shared.pendingMessage = nil
+            let store = EKEventStore()
+            let granted = (try? await store.requestFullAccessToReminders()) ?? false
+            guard granted else { speakResponse("Accès Rappels refusé."); return true }
+            let existing = await reminders(in: store)
+            if existing.contains(where: { EdithDesk.normalize($0) == EdithDesk.normalize(item) }) {
+                speakResponse("« \(item) » est déjà dans la liste. Aucun doublon.")
+                return true
+            }
+            let reminder = EKReminder(eventStore: store)
+            reminder.title = item
+            reminder.calendar = store.defaultCalendarForNewReminders()
+            do {
+                try store.save(reminder, commit: true)
+                let after = await reminders(in: store)
+                speakResponse(after.contains(where: { EdithDesk.normalize($0).contains(EdithDesk.normalize(item)) })
+                    ? "Ajout vérifié dans Rappels : \(item)."
+                    : "Enregistrement demandé, mais la liste ne montre pas encore l’article.")
+            } catch {
+                speakResponse("Ajout impossible.")
+            }
+            return true
+        }
+        if key.contains("prepare un message") {
+            EdithTalk.shared.pendingMessage = "Je suis en retard. J’arrive dès que possible."
+            speakResponse("Message préparé : « Je suis en retard. J’arrive dès que possible. » Dis le destinataire, puis « Je confirme le message ». Rien n’est envoyé.")
+            return true
+        }
+        if key == "je confirme le message" {
+            speakResponse("Ouvre Messages sur l’iPhone pour envoyer. Je n’annonce pas un envoi sans preuve.")
+            return true
+        }
+        if ["mets en pause", "mets en pause puis reprends"].contains(key) {
+            let player = MPMusicPlayerController.systemMusicPlayer
+            player.pause()
+            speakResponse(player.playbackState == .paused ? "Lecteur système en pause." : "Pause demandée. Le lecteur réellement disponible n’a pas confirmé l’état.")
+            return true
+        }
+        if key == "reprends la lecture media" {
+            MPMusicPlayerController.systemMusicPlayer.play()
+            speakResponse("Reprise demandée au lecteur système.")
+            return true
+        }
+        if key.contains("guide moi a pied") {
+            speakResponse(routePrep())
+            return true
+        }
+        if key == "je confirme l itineraire" {
+            openRoute()
+            return true
+        }
+        if key.contains("photos de mon intervention") || key.contains("montre les photos") {
+            let photos = EdithMemory.shared.sightings.filter { $0.jpeg != nil }
+            speakResponse(photos.isEmpty ? "Aucune photo d’intervention conservée." : "\(photos.count) vue locale. Dernière : \(photos[0].date.formatted(date: .numeric, time: .shortened)), \(photos[0].place).")
+            return true
+        }
+        if key.contains("donne mon allure") {
+            speakResponse(EdithPace.shared.start { [weak self] text in self?.speakResponse(text) })
+            return true
+        }
+        if key == "arrete l allure" {
+            speakResponse(EdithPace.shared.stop())
+            return true
+        }
+        return false
+    }
+
+    private func currentOrShare() async -> Data? {
+        if let share = EdithShare.shared.jpeg, EdithShare.shared.receivedAt.map({ Date().timeIntervalSince($0) < 600 }) == true {
+            return share
+        }
+        return await detailedFrame()
+    }
+
+    private func sharpestFrame() async -> Data? {
+        var best: (Data, Int)?
+        for _ in 0..<8 {
+            guard !Task.isCancelled, isSessionActive else { return best?.0 }
+            if let frame = await detailedFrame() {
+                let score = EdithQuality.assess(frame).sharpness
+                if best == nil || score > best!.1 { best = (frame, score) }
+                if score >= 10, EdithQuality.assess(frame).usable { return frame }
+            }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+        }
+        return best?.0
+    }
+
+    private func startContinuousRead() {
+        cancelComplement()
+        speakResponse("Lecture continue. Je ne répéterai pas une ligne déjà lue. Dis « Arrête la lecture continue ».")
+        let task = Task { [weak self] in
+            var seen = Set<String>()
+            while let self, !Task.isCancelled, self.isSessionActive {
+                if let frame = await self.detailedFrame() {
+                    let text = await EdithField.screenText(frame)
+                    let fresh = EdithGuide.newLines(text, seen: &seen)
+                    if !fresh.isEmpty { self.speakResponse(fresh.prefix(3).joined(separator: ". ")) }
+                }
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+            }
+        }
+        complementTasks.append(task)
+    }
+
+    private func startSweep(_ query: String) {
+        cancelComplement()
+        speakResponse("Je cherche \(query). Tourne lentement. Dis « Arrête la recherche ».")
+        let task = Task { [weak self] in
+            var lost = false
+            while let self, !Task.isCancelled, self.isSessionActive {
+                if let frame = await self.detailedFrame() {
+                    let spoken = await EdithField.locate(query, in: frame)
+                    if spoken.contains("ne vois pas") {
+                        if !lost { self.speakResponse("Cible perdue. Continue de tourner."); lost = true }
+                    } else {
+                        lost = false
+                        self.speakResponse(spoken)
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 1_400_000_000)
+            }
+        }
+        complementTasks.append(task)
+    }
+
+    private func startConditionWatch(_ phrase: String) {
+        cancelComplement()
+        speakResponse("Surveillance conditionnelle démarrée. Je préviendrai une fois si la condition apparaît. Dis « Arrête la surveillance ».")
+        let needle = EdithDesk.normalize(phrase)
+        let task = Task { [weak self] in
+            while let self, !Task.isCancelled, self.isSessionActive {
+                if let frame = await self.detailedFrame() {
+                    let text = EdithDesk.normalize(await EdithField.screenText(frame) + " " + EdithField.colorName(frame))
+                    if (needle.contains("orange") && text.contains("orange")) || (needle.contains("rouge") && text.contains("rouge")) {
+                        self.speakResponse("Condition observée localement. Vérifie sur place.")
+                        return
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+        }
+        complementTasks.append(task)
+    }
+
+    private func startIncomingTranslation(captionsOnly: Bool) {
+        let task = Task { [weak self] in
+            var last = ""
+            while let self, !Task.isCancelled, EdithTalk.shared.incomingOnly {
+                let heard = self.meetingNotes.lastHeard
+                if !heard.isEmpty, heard != last {
+                    last = heard
+                    let detected = EdithTalk.detectedLanguage(heard)
+                    let translated: String
+                    if detected.hasPrefix("fr") || detected == "und" {
+                        translated = detected == "und" ? "Langue incertaine. Original : \(heard)" : heard
+                    } else {
+                        translated = await EdithTalk.translate(heard, from: detected, to: "fr")
+                    }
+                    self.captionOriginal = heard
+                    self.captionTranslated = translated
+                    if !captionsOnly { self.speakResponse(translated) }
+                }
+                try? await Task.sleep(nanoseconds: 800_000_000)
+            }
+        }
+        complementTasks.append(task)
+    }
+
+    private func readingPages() -> [(Int, String)] {
+        if !EdithScan.shared.pages.isEmpty {
+            return EdithScan.shared.pages.enumerated().map { ($0.offset + 1, $0.element) }
+        }
+        if !lastFacts.isEmpty {
+            return lastFacts.enumerated().map { ($0.offset + 1, $0.element.text) }
+        }
+        if !EdithDesk.shared.lastRead.isEmpty { return [(1, EdithDesk.shared.lastRead)] }
+        return []
+    }
+
+    private func placeHint() async -> String {
+        "lieu non précisé"
+    }
+
+    private func journalLookup(_ query: String) -> String {
+        let key = EdithDesk.normalize(query)
+        let weekday = key.contains("mardi") ? 3 : Calendar.current.component(.weekday, from: Date())
+        if let meeting = MeetingStore.shared.meetings.first(where: { Calendar.current.component(.weekday, from: $0.startedAt) == weekday }) {
+            return "Réunion du \(meeting.startedAt.formatted(date: .numeric, time: .shortened)). " + String(meeting.transcript.prefix(220))
+        }
+        if let entry = EdithDesk.shared.entries.first(where: { Calendar.current.component(.weekday, from: $0.date) == weekday }) {
+            return "Souvenir du \(entry.date.formatted(date: .numeric, time: .shortened)). " + String(entry.text.prefix(220))
+        }
+        return "Aucune source autorisée pour ce moment. Les suppressions sont respectées."
+    }
+
+    private func promisesSpoken() -> String {
+        let items = MeetingStore.shared.meetings.prefix(4).flatMap { meeting in
+            meeting.segments.map(\.text).filter { EdithDesk.normalize($0).contains("je vais") || EdithDesk.normalize($0).contains("je promets") || EdithDesk.normalize($0).contains("on doit") }
+        }
+        let unique = Array(Set(items)).prefix(5)
+        return unique.isEmpty ? "Aucun engagement explicite trouvé dans les réunions conservées." : "Engagements possibles : " + unique.joined(separator: " ; ")
+    }
+
+    private func meetingPrep(_ query: String) async -> String {
+        let store = EKEventStore()
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
+            return "Calendrier non autorisé. Je ne prépare pas la réunion."
+        }
+        let start = Calendar.current.startOfDay(for: Date())
+        let events = store.events(matching: store.predicateForEvents(withStart: start, end: start.addingTimeInterval(86400), calendars: nil))
+        let hour = EdithDesk.normalize(query).contains("dix") ? 10 : Calendar.current.component(.hour, from: Date())
+        guard let event = events.first(where: { Calendar.current.component(.hour, from: $0.startDate) == hour }) ?? events.first else {
+            return "Aucun rendez-vous trouvé pour cette heure."
+        }
+        let notes = EdithDesk.shared.matches(event.title).prefix(3)
+        if notes.isEmpty {
+            return "Rendez-vous : \(event.title). Aucune note locale liée. Source : calendrier."
+        }
+        return "Rendez-vous : \(event.title). Points ouverts : " + notes.map { String($0.text.prefix(80)) }.joined(separator: " ; ") + ". Sources : calendrier et notes locales."
+    }
+
+    private func decisions() -> [String] {
+        let text = MeetingStore.shared.meetings.first?.transcript ?? ""
+        return text.components(separatedBy: .newlines).filter {
+            let key = EdithDesk.normalize($0)
+            return key.contains("decide") || key.contains("il faut") || key.contains("on doit")
+        }.prefix(5).map { $0 }
+    }
+
+    private func reminders(in store: EKEventStore) async -> [String] {
+        await withCheckedContinuation { continuation in
+            store.fetchReminders(matching: store.predicateForReminders(in: nil)) { items in
+                continuation.resume(returning: items?.compactMap(\.title) ?? [])
+            }
+        }
+    }
+
+    private func routePrep() -> String {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
+            return "Calendrier non autorisé. Pas d’itinéraire."
+        }
+        let store = EKEventStore()
+        let now = Date()
+        let events = store.events(matching: store.predicateForEvents(withStart: now, end: now.addingTimeInterval(86400), calendars: nil))
+        guard let event = events.first(where: { !($0.location ?? "").isEmpty }) else {
+            return "Aucun rendez-vous avec adresse. Je n’invente pas le lieu."
+        }
+        EdithTalk.shared.pendingMessage = event.location
+        return "Lieu proposé : \(event.location ?? ""). Dis « Je confirme l’itinéraire ». Hors réseau, Plans peut échouer."
+    }
+
+    private func openRoute() {
+        guard let place = EdithTalk.shared.pendingMessage, !place.isEmpty else {
+            speakResponse("Aucun lieu confirmé.")
+            return
+        }
+        let encoded = place.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? place
+        if let url = URL(string: "http://maps.apple.com/?daddr=\(encoded)&dirflg=w") {
+            UIApplication.shared.open(url)
+            speakResponse("Plans ouvert vers \(place). Vérifie l’adresse.")
+        }
+    }
+}

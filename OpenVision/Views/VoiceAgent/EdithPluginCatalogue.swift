@@ -10,6 +10,7 @@ struct EdithPluginCatalogue: View {
     @AppStorage("edith.autoPause") private var autoPause = false
     @AppStorage("edith.alerts") private var alerts = false
     @AppStorage("edith.watch") private var watch = false
+    @AppStorage("edith.offline") private var offline = false
     @AppStorage("edith.anticipate") private var anticipate = false
     @AppStorage("edith.gestures") private var gestures = false
     @AppStorage("edith.pcm") private var pcm = false
@@ -34,6 +35,10 @@ struct EdithPluginCatalogue: View {
             if matches("Pause vidéo au retrait", autoPause) { Toggle("Pause vidéo au retrait", isOn: $autoPause) }
             if matches("Alertes batterie et chauffe", alerts) { Toggle("Alertes batterie et chauffe", isOn: $alerts) }
             if matches("Veille visuelle locale", watch) { Toggle("Veille visuelle locale", isOn: $watch) }
+            if matches("Mode sans réseau", offline) {
+                Toggle("Mode sans réseau", isOn: $offline)
+                Text("Refuse météo, web, relais, ChatGPT, Hermes et identification produit. Dictée, OCR et aide locale restent disponibles.").font(.footnote)
+            }
             if matches("Gestes expérimentaux", gestures) { Toggle("Gestes expérimentaux", isOn: $gestures) }
             if matches("Audio Meta", pcm) { Toggle("Audio Meta à la prochaine vidéo", isOn: $pcm) }
             if matches("Alertes calendrier", anticipate) { Toggle("Alertes calendrier en session", isOn: $anticipate) }
@@ -56,6 +61,10 @@ struct EdithPluginCatalogue: View {
             if matches("Traduction étiquette", plugins.enabled("local.translate")) { Toggle("Traduction d’étiquette", isOn: toggle("local.translate")) }
             if matches("Recherche objet", plugins.enabled("local.find")) { Toggle("Recherche d’objet", isOn: toggle("local.find")) }
             if matches("Zones", plugins.enabled("local.zone")) { Toggle("Description par zone", isOn: toggle("local.zone")) }
+            if matches("Mémoire visuelle", plugins.enabled("local.memory")) { Toggle("Mémoire visuelle", isOn: toggle("local.memory")) }
+            if matches("Assistance conversation", plugins.enabled("local.talk")) { Toggle("Assistance conversation", isOn: toggle("local.talk")) }
+            if matches("Veille commandée", plugins.enabled("local.watch")) { Toggle("Veille et surveillance", isOn: toggle("local.watch")) }
+            if matches("Quotidien", plugins.enabled("local.daily")) { Toggle("Rappels, messages, allure", isOn: toggle("local.daily")) }
         }
     }
 

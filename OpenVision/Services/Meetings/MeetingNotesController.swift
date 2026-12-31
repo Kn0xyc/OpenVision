@@ -16,6 +16,7 @@ final class MeetingNotesController: ObservableObject {
     @Published private(set) var startedAt: Date?
     /// The words being transcribed right now, for the banner.
     @Published private(set) var liveLine = ""
+    @Published private(set) var lastHeard = ""
     /// Shown while starting, e.g. "Downloading the Hindi speech model (one time)…".
     @Published private(set) var statusLine: String?
     /// The meeting whose summary is being written, if any.
@@ -275,6 +276,7 @@ final class MeetingNotesController: ObservableObject {
         segmentStartedAt = nil
         meeting.segments.append(.init(offset: max(0, began.timeIntervalSince(meeting.startedAt)), text: text))
         self.meeting = meeting
+        lastHeard = text
         liveLine = ""
     }
 

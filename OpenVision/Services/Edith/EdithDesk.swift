@@ -244,6 +244,7 @@ final class EdithDesk: ObservableObject {
     }
 
     func request(_ id: String? = nil, method: String, prompt: String? = nil) async throws -> EdithJob? {
+        if EdithPrivacy.offline { throw URLError(.notConnectedToInternet) }
         let config = SettingsManager.shared.settings
         guard let base = HermesService.apiBase(from: config.hermesServerURL),
               base.scheme == "https", !config.hermesAPIKey.isEmpty else { throw URLError(.badURL) }
@@ -383,6 +384,7 @@ extension EdithDesk {
     }
 
     func memory(_ method: String, entry: EdithEntry? = nil, query: String = "", deleteID: String? = nil, similar: Data? = nil) async {
+        if EdithPrivacy.offline { message = EdithPrivacy.refuseRemote("La mémoire serveur"); return }
         guard !busy else { return }
         busy = true
         defer { busy = false }

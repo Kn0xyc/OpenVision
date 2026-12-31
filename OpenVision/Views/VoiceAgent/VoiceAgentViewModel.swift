@@ -60,8 +60,8 @@ final class VoiceAgentViewModel: ObservableObject {
     @Published var rapportEdith = ""
     @Published var afficherRapport = false
     @Published var partagerRapport = false
-    private var reportImages: [Data] = []
-    private var lastFacts: [EdithFacts] = []
+    var reportImages: [Data] = []
+    var lastFacts: [EdithFacts] = []
     private var pendingPDF: (String, [Data])?
     private var reportWithPhotos = true
     private var scanPages: [String]?
@@ -84,7 +84,10 @@ final class VoiceAgentViewModel: ObservableObject {
     private var lastCalendarEvent = ""
     @Published var reportFile: URL?
     private var edithTurn = UUID()
-    private var lastSpeech = ""
+    var lastSpeech = ""
+    @Published var captionOriginal = ""
+    @Published var captionTranslated = ""
+    var complementTasks: [Task<Void, Never>] = []
     @Published var isRecording = false
     /// Transient status shown after a recording finishes ("Saved to Photos" / a failure). Auto-clears.
     @Published var recordingStatus: String?
@@ -557,6 +560,7 @@ final class VoiceAgentViewModel: ObservableObject {
         EdithDesk.shared.monitoring = ""
         edithTurn = UUID()
         rapportActif = nil
+        cancelComplement()
         cancelPendingAnswer()
         // If in live video mode, stop it first
         if isLiveVideoMode {
@@ -1101,9 +1105,11 @@ final class VoiceAgentViewModel: ObservableObject {
             return
         }
         let local = EdithReport.local(objective: demande, facts: facts, includePhotos: reportWithPhotos)
-        let chatgpt = UserDefaults.standard.bool(forKey: "edith.rapports")
+        let chatgpt = !EdithPrivacy.offline
+            && UserDefaults.standard.bool(forKey: "edith.rapports")
             && OAuthTokenStore.shared.isSignedIn(ChatGPTSubscription.provider)
-        let relais = UserDefaults.standard.bool(forKey: "edith.rapports.relais")
+        let relais = !EdithPrivacy.offline
+            && UserDefaults.standard.bool(forKey: "edith.rapports.relais")
             && EdithPlugins.shared.enabled(.vision)
         do {
             if chatgpt {
@@ -1130,7 +1136,7 @@ final class VoiceAgentViewModel: ObservableObject {
                 finishReport(remote, facts: facts, spokenPrefix: "Rapport relais prêt. ")
                 return
             }
-            if settingsManager.settings.aiBackend == .hermes, settingsManager.settings.isHermesConfigured {
+            if !EdithPrivacy.offline, settingsManager.settings.aiBackend == .hermes, settingsManager.settings.isHermesConfigured {
                 speakResponse("J’envoie les faits OCR à Hermes. Sans photo jointe, Hermes n’a pas vu l’image.")
                 let payload = local + "\n\nDemande : " + demande
                 let image = facts.first?.jpeg
@@ -1169,6 +1175,7 @@ final class VoiceAgentViewModel: ObservableObject {
             return
         }
         if await handleRegistry(command, prepared: prepared) { return }
+        if await handleInterpreterTurn(command, prepared: prepared) { return }
         if let message = plugins.voiceSetting(local) {
             speakResponse(message)
             return
@@ -1336,6 +1343,10 @@ final class VoiceAgentViewModel: ObservableObject {
         lastProcessedAt = now
 
         if await documentVoice(command, phrase: local) { return }
+        if EdithPrivacy.offline, EdithVoiceRequest(local) != nil {
+            speakResponse(EdithPrivacy.refuseRemote("La recherche ou la météo"))
+            return
+        }
         if await relayVoice(phrase: local) { return }
         if await edithCommand(command) { return }
         if Self.demandeRapport(command) {
@@ -1369,6 +1380,11 @@ final class VoiceAgentViewModel: ObservableObject {
         // Drive whichever backend is selected through the AIBackend protocol — capabilities
         // (localLLM, supportsImageInput) decide the path, not concrete service types.
         let backend = AIBackendRegistry.backend(for: settingsManager.settings.aiBackend)
+        if EdithPrivacy.offline, backend.localLLM == nil {
+            speakResponse(EdithPrivacy.refuseRemote("Le moteur choisi"))
+            agentState = isSessionActive ? .listening : .idle
+            return
+        }
         do {
             if let llm = backend.localLLM {
                 // On-device routing brain (Gemma / Apple Intelligence): one generation that
@@ -2595,7 +2611,7 @@ final class VoiceAgentViewModel: ObservableObject {
 
     /// Force a fresh live video frame, restarting the stream if it has stalled.
     /// More reliable than the one-shot photo capture for repeated requests in a session.
-    private func detailedFrame() async -> Data? {
+    func detailedFrame() async -> Data? {
         guard glassesManager.isRegistered else { return nil }
         let hd = UserDefaults.standard.object(forKey: "edith.detail") as? Bool ?? true
         if hd && !glassesManager.isStreaming && !isLiveVideoMode,
@@ -2805,7 +2821,7 @@ final class VoiceAgentViewModel: ObservableObject {
     }
 
     /// Speak AI response via TTS
-    private func speakResponse(_ text: String) {
+    func speakResponse(_ text: String) {
         guard !text.isEmpty else { return }
         lastSpeech = text
         recordAssistantReply(text)
@@ -3159,6 +3175,10 @@ extension VoiceAgentViewModel {
     }
 
     private func relayVoice(phrase: String) async -> Bool {
+        if EdithPrivacy.offline, EdithVoiceRequest(phrase) != nil {
+            speakResponse(EdithPrivacy.refuseRemote("La recherche ou la météo"))
+            return true
+        }
         guard let request = EdithVoiceRequest(phrase) else { return false }
         let turn = UUID()
         edithTurn = turn
@@ -3347,6 +3367,10 @@ extension VoiceAgentViewModel {
             speakResponse(EdithRegistry.pluginsSpoken())
             return true
         }
+        if ["quels plugins fonctionnent sans connexion", "plugins hors ligne", "plugins sans connexion"].contains(key) {
+            speakResponse(EdithRegistry.offlinePluginsSpoken())
+            return true
+        }
         if ["annule", "annule ca", "laisse tomber"].contains(key) {
             rapportActif = nil
             edithTurn = UUID()
@@ -3423,6 +3447,7 @@ extension VoiceAgentViewModel {
         }
         if await handleScan(key, command: command) { return true }
         if await handleAssist(key, original: prepared.original) { return true }
+        if await handleComplement(key, original: prepared.original) { return true }
         return false
     }
 
@@ -3436,7 +3461,7 @@ extension VoiceAgentViewModel {
         if key == "annule le scan" { speakResponse(scan.cancel()); return true }
         if key == "retire la derniere page" { speakResponse(scan.dropLast()); return true }
         if ["remplace la page", "remplace la derniere page", "reprends la page"].contains(key) || key.hasPrefix("remplace la page ") {
-            if key.hasPrefix("remplace la page "), let number = Int(key.split(separator: " ").last ?? ""), scan.pages.indices.contains(number - 1) {
+            if key.hasPrefix("remplace la page "), let number = EdithGuide.pageNumber(String(key.split(separator: " ").last ?? "")), scan.pages.indices.contains(number - 1) {
                 scan.cursor = number - 1
                 scan.pendingReplace = true
                 speakResponse("Cadre à nouveau la page \(number), puis dis « Ajoute une page ».")
@@ -3502,7 +3527,8 @@ extension VoiceAgentViewModel {
                          "traduis cette etiquette", "traduis ce texte", "traduis l etiquette",
                          "que vois tu a gauche", "que vois tu a droite", "que vois tu en haut", "que vois tu en bas", "que vois tu au centre",
                          "liste les equipements", "inventaire de l installation", "quels ports sont visibles"]
-        let search = key.hasPrefix("ou est ") || key.hasPrefix("ou se trouve ")
+        let search = (key.hasPrefix("ou est ") || key.hasPrefix("ou se trouve "))
+            && !key.hasPrefix("ou est mon ") && !key.hasPrefix("ou est ma ") && !key.hasPrefix("ou est mes ")
         guard needsView.contains(key) || search else { return false }
         if key.contains("couleur") || key.contains("lumiere") {
             guard EdithPlugins.shared.enabled("local.color") else { speakResponse("Le plugin couleur et lumière est désactivé."); return true }
@@ -3543,7 +3569,7 @@ extension VoiceAgentViewModel {
     func inspectionReport() async {
         let desk = EdithDesk.shared
         guard !desk.busy, !desk.photos.isEmpty else { return }
-        if !UserDefaults.standard.bool(forKey: "edith.rapports") {
+        if EdithPrivacy.offline || !UserDefaults.standard.bool(forKey: "edith.rapports") {
             var facts: [EdithFacts] = []
             for photo in desk.photos { facts.append(await EdithQuality.facts(photo)) }
             let text = EdithReport.local(objective: "inspection", facts: facts, includePhotos: true)
