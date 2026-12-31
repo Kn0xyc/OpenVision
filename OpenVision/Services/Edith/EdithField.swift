@@ -148,6 +148,16 @@ enum EdithField {
         }
     }
 
+    static func crossCheck(product: String, front: String) -> String {
+        let wanted = Set(EdithDesk.normalize(product).split(separator: " ").map(String.init).filter { $0.count > 2 })
+        let seen = EdithDesk.normalize(front)
+        guard !wanted.isEmpty else { return "La face avant n’a pas de nom lisible à recouper." }
+        let hits = wanted.filter { seen.contains($0) }
+        if hits.isEmpty { return "Le nom du catalogue n’apparaît pas sur la face avant lue. Produit à vérifier, pas confirmé." }
+        if hits.count < wanted.count { return "Recoupement partiel avec la face avant : " + hits.sorted().joined(separator: ", ") + "." }
+        return "Le nom lu sur la face avant recoupe le catalogue."
+    }
+
     static func locate(_ query: String, in data: Data) async -> String {
         let needle = EdithDesk.normalize(query)
         guard !needle.isEmpty else { return "Précise l’objet à chercher." }
@@ -165,6 +175,13 @@ enum EdithField {
         if labels.contains(where: { EdithDesk.normalize($0.identifier).contains(needle) || needle.contains(EdithDesk.normalize($0.identifier)) }) {
             let box = saliency(data)
             return direction(box) + " Indice local « \(labels.first?.identifier ?? query) », à confirmer. Ce n’est pas une identification certaine. Prends une seconde vue en cas de doute."
+        }
+        let colors = ["bleu", "rouge", "vert", "jaune", "noir", "blanc", "orange", "gris"]
+        if let color = colors.first(where: { needle.contains($0) }) {
+            let spoken = colorName(data)
+            if EdithDesk.normalize(spoken).contains(color) {
+                return direction(saliency(data)) + " Couleur « \(color) » au centre, à confirmer pour « \(query) ». Ce n’est pas une identification certaine."
+            }
         }
         return "Je ne vois pas clairement « \(query) » dans cette vue. Tourne légèrement la tête et redemande. Aucune distance n’est estimée."
     }

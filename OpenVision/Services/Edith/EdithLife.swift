@@ -416,7 +416,8 @@ final class EdithLife: ObservableObject {
         guard folded.contains("euro") || folded.contains("eur") else {
             return "Aucun billet identifié avec assez d’indices. Je n’affirme ni la valeur ni l’authenticité."
         }
-        if let value = values.first(where: { folded.contains($0) }) {
+        let tokens = Set(folded.split(whereSeparator: { !$0.isNumber }).map(String.init))
+        if let value = values.first(where: { tokens.contains($0) }) {
             return "Valeur possible : \(value) euros. Devise lue : euro. Ce n’est pas un contrôle d’authenticité."
         }
         return "Un billet en euros est possible, mais la valeur n’est pas lisible. Aucune authenticité n’est affirmée."

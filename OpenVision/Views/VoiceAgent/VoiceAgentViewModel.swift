@@ -80,6 +80,8 @@ final class VoiceAgentViewModel: ObservableObject {
     private var lastAnalysis = Date.distantPast
     private var lastAlert = Date.distantPast
     private var seenScene: [UInt8]?
+    var watchStartScene: [UInt8]?
+    var watchReturned = false
     private var lastSituation = ""
     private var lastCalendarEvent = ""
     @Published var reportFile: URL?
@@ -1998,7 +2000,7 @@ final class VoiceAgentViewModel: ObservableObject {
 
     /// Downscale to a 16×16 grayscale thumbnail for the scene-change gate. Cheap enough to run
     /// on every polled frame; the comparison math lives (tested) in FrameChange.
-    private static func grayThumbnail(_ image: UIImage, side: Int = 16) -> [UInt8] {
+    static func grayThumbnail(_ image: UIImage, side: Int = 16) -> [UInt8] {
         var pixels = [UInt8](repeating: 0, count: side * side)
         guard let cg = image.cgImage else { return pixels }
         let colorSpace = CGColorSpaceCreateDeviceGray()
@@ -3593,7 +3595,7 @@ extension VoiceAgentViewModel {
             return true
         }
         if ["remplace la page", "remplace la derniere page", "reprends la page"].contains(key) || key.hasPrefix("remplace la page ") {
-            if key.hasPrefix("remplace la page "), let number = EdithGuide.pageNumber(String(key.split(separator: " ").last ?? "")), scan.pages.indices.contains(number - 1) {
+            if key.hasPrefix("remplace la page "), let number = EdithGuide.firstPageNumber(in: key), scan.pages.indices.contains(number - 1) {
                 scan.cursor = number - 1
                 scan.pendingReplace = true
                 speakResponse("Cadre à nouveau la page \(number), puis dis « Ajoute une page ».")
@@ -3739,8 +3741,17 @@ extension VoiceAgentViewModel {
         lastAnalysis = now
         if id == nil {
             let thumb = Self.grayThumbnail(image)
+            if UserDefaults.standard.bool(forKey: "edith.watch.novelties"), let start = watchStartScene, !FrameChange.isNewScene(thumb, start) {
+                if !watchReturned, seenScene != nil, let prior = seenScene, FrameChange.isNewScene(prior, start) {
+                    watchReturned = true
+                    speakResponse("De retour au point de départ. Je ne récite pas la pièce.")
+                }
+                seenScene = thumb
+                return
+            }
             if let prior = seenScene, !FrameChange.isNewScene(thumb, prior) { return }
             seenScene = thumb
+            watchReturned = false
         }
         guard let data = image.jpegData(compressionQuality: 0.65) else { return }
         analyzing = true
@@ -3763,7 +3774,11 @@ extension VoiceAgentViewModel {
             guard self.agentState == .listening || self.agentState == .liveVideo,
                   now.timeIntervalSince(self.lastAlert) > (id == nil ? 40 : 3) else { return }
             self.lastAlert = now
-            self.speakResponse(id == nil ? "Changement de scène détecté." : update)
+            if id == nil, UserDefaults.standard.bool(forKey: "edith.watch.novelties") {
+                self.speakResponse("Nouveauté : " + update.replacingOccurrences(of: "Changement de scène · ", with: ""))
+            } else {
+                self.speakResponse(id == nil ? "Changement de scène détecté." : update)
+            }
         }
     }
 }

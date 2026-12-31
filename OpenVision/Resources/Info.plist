@@ -157,6 +157,8 @@
     <string>OpenVision peut créer des rappels à ta demande.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
     <string>OpenVision peut créer des rappels à ta demande.</string>
+    <key>NSContactsUsageDescription</key>
+    <string>À ta demande, Édith lit les contacts pour préparer un message et signaler les homonymes. Rien n’est envoyé sans toi.</string>
 
     <key>NSLocalNetworkUsageDescription</key>
     <string>OpenVision peut joindre ton serveur Hermes et les services que tu configures sur ton réseau privé.</string>

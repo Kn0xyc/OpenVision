@@ -463,6 +463,39 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertFalse(spoken.contains("100 %") && spoken.contains("Batterie : 100"))
     }
 
+    func testPageHourWeekdayAndMessageDraftVary() {
+        XCTAssertEqual(EdithGuide.firstPageNumber(in: "remplace la page trois et relis la"), 3)
+        XCTAssertEqual(EdithGuide.firstPageNumber(in: "remplace la page 7"), 7)
+        XCTAssertNil(EdithGuide.firstPageNumber(in: "remplace la page"))
+        XCTAssertEqual(EdithGuide.hour(in: "retrouve ce dont on parlait mardi vers quinze heures"), 15)
+        XCTAssertEqual(EdithGuide.hour(in: "a dix huit heures rappelle moi cette photo"), 18)
+        XCTAssertEqual(EdithGuide.hour(in: "reunion de dix heures"), 10)
+        XCTAssertEqual(EdithGuide.weekday(in: "photos de mon intervention de jeudi"), 5)
+        let delay = EdithGuide.messageDraft(from: "Prépare un message pour annoncer mon retard")
+        let other = EdithGuide.messageDraft(from: "Prépare un message pour dire que le colis est arrivé")
+        XCTAssertEqual(delay, "annoncer mon retard")
+        XCTAssertEqual(other, "dire que le colis est arrivé")
+        XCTAssertNotEqual(delay, other)
+        XCTAssertFalse(delay.contains("dès que possible"))
+        XCTAssertEqual(EdithGuide.zoomNeedle(in: "Sur la même photo, zoome sur le numéro de série"), "numero de serie")
+    }
+
+    func testFindFactsDoesNotTreatBareTotalAsTTC() {
+        let pages = [(1, "Total 40 euros\nTotal HT 10 euros\nTotal TTC 12 euros")]
+        let found = EdithGuide.findFacts("trouve le total ttc", pages: pages)
+        XCTAssertTrue(found.contains("TTC") || found.contains("12"))
+        XCTAssertFalse(found.contains("Total 40"))
+        XCTAssertFalse(found.contains("Total HT"))
+    }
+
+    func testBanknoteUsesWholeValueAndPackageCrossCheck() {
+        XCTAssertTrue(EdithLife.banknote("EURO 50").contains("50"))
+        XCTAssertFalse(EdithLife.banknote("EURO 150").contains("50 euros"))
+        XCTAssertTrue(EdithLife.banknote("billet").contains("Aucun billet") || EdithLife.banknote("billet").contains("n’affirme"))
+        XCTAssertTrue(EdithField.crossCheck(product: "Produit possible : Lait entier, Ferme", front: "Yaourt nature").contains("n’apparaît pas") || EdithField.crossCheck(product: "Produit possible : Lait entier, Ferme", front: "Yaourt nature").contains("n'apparait pas"))
+        XCTAssertTrue(EdithField.crossCheck(product: "Produit possible : Lait entier", front: "Lait entier bio").contains("recoupe"))
+    }
+
     func testReasoningUsesActualTurns() {
         let empty = EdithCatalog.shared.discussReasoning([])
         XCTAssertTrue(empty.contains("invente"))

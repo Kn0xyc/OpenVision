@@ -4,6 +4,7 @@ import EventKit
 import MediaPlayer
 import UserNotifications
 import MapKit
+import Contacts
 
 extension VoiceAgentViewModel {
     func cancelComplement() {
@@ -44,6 +45,12 @@ extension VoiceAgentViewModel {
         }
         if EdithCatalog.conduite, visualBlockedInDrive(key) {
             speakResponse("Mode conduite. Je reporte les tâches visuelles. Dis « Quitte le mode conduite ».")
+            return true
+        }
+        if EdithTalk.shared.awaitingRecipient, key != "je confirme le message", !key.hasPrefix("annule") {
+            let spoken = await resolveRecipient(original)
+            if EdithTalk.shared.pendingRecipient != nil { EdithTalk.shared.awaitingRecipient = false }
+            speakResponse(spoken)
             return true
         }
         if await handleLife(key, original: original) { return true }
@@ -147,17 +154,31 @@ extension VoiceAgentViewModel {
             }
             return true
         }
-        if key.contains("zoome sur la reference") || key.contains("sur la meme photo") {
+        if key.contains("zoome sur") || key.contains("sur la meme photo") {
             guard let jpeg = lastFacts.last?.jpeg ?? reportImages.last ?? EdithShare.shared.jpeg else {
                 speakResponse("Aucune photo déjà prise. Je ne reprends pas d’image sans ta demande.")
                 return true
             }
-            guard let crop = EdithGuide.crop(jpeg, matching: "reference") ?? EdithGuide.crop(jpeg, matching: "ref") else {
-                speakResponse("Référence introuvable sur la photo déjà prise.")
+            let needle = EdithGuide.zoomNeedle(in: original)
+            guard let crop = EdithGuide.crop(jpeg, matching: needle) ?? (needle == "reference" ? EdithGuide.crop(jpeg, matching: "ref") : nil) else {
+                speakResponse("« \(needle) » introuvable sur la photo déjà prise. Aucune nouvelle capture.")
                 return true
             }
             let text = await EdithField.screenText(crop)
-            speakResponse(text.isEmpty ? "Recadrage fait, texte encore illisible." : "Lecture du recadrage original. " + String(text.prefix(240)))
+            speakResponse(text.isEmpty ? "Recadrage de la même photo, texte encore illisible." : "Lecture du recadrage original, sans nouvelle prise. " + String(text.prefix(240)))
+            return true
+        }
+        if key.contains("identifie ce paquet") || key.contains("identifie cet emballage") || key.contains("identifie ce produit") {
+            guard let image = await detailedFrame() else { speakResponse("Aucune vue du paquet."); return true }
+            let codes = await EdithField.codesOnly(image)
+            let front = await EdithField.screenText(image)
+            guard let code = codes.first(where: { $0.filter(\.isNumber).count >= 8 }) else {
+                speakResponse(front.isEmpty ? "Aucun code-barres ni face avant lisible. Je n’invente pas le produit." : "Face avant lue, mais aucun code-barres. " + String(front.prefix(160)))
+                return true
+            }
+            let identified = await EdithField.identify(code)
+            let check = identified.contains("Produit possible") ? " " + EdithField.crossCheck(product: identified, front: front) : ""
+            speakResponse(identified + check)
             return true
         }
         if key.contains("cable") && key.contains("couleur") {
@@ -262,7 +283,7 @@ extension VoiceAgentViewModel {
                 image = await detailedFrame()
             }
             guard let image else { speakResponse("Aucune photo à joindre."); return true }
-            let hour = key.contains("dix huit") || key.contains("18") ? 18 : Calendar.current.component(.hour, from: Date().addingTimeInterval(3600))
+            let hour = EdithGuide.hour(in: key) ?? Calendar.current.component(.hour, from: Date().addingTimeInterval(3600))
             var parts = Calendar.current.dateComponents([.year, .month, .day], from: Date())
             parts.hour = hour
             parts.minute = 0
@@ -299,6 +320,8 @@ extension VoiceAgentViewModel {
         }
         if key == "arrete la veille visuelle" {
             UserDefaults.standard.set(false, forKey: "edith.watch")
+            UserDefaults.standard.set(false, forKey: "edith.watch.novelties")
+            watchStartScene = nil
             speakResponse("Veille visuelle arrêtée.")
             return true
         }
@@ -313,7 +336,12 @@ extension VoiceAgentViewModel {
         }
         if key == "signale uniquement les nouveautes" {
             UserDefaults.standard.set(true, forKey: "edith.watch")
-            speakResponse("Je ne signalerai que les changements de scène.")
+            UserDefaults.standard.set(true, forKey: "edith.watch.novelties")
+            if let frame = await detailedFrame(), let image = UIImage(data: frame) {
+                watchStartScene = Self.grayThumbnail(image)
+            }
+            watchReturned = false
+            speakResponse("Je ne signalerai que les nouveautés. Au retour, je ne récite pas la pièce. Dis « Arrête la veille visuelle » pour quitter.")
             return true
         }
         if key.contains("mode observateur") {
@@ -354,7 +382,10 @@ extension VoiceAgentViewModel {
             EdithTalk.shared.interpreting = true
             EdithTalk.shared.incomingOnly = true
             startIncomingTranslation(captionsOnly: false)
-            speakResponse("Je traduirai seulement ce qui est entendu en réunion ou en transcription. Dis « Arrête l’interprète » pour quitter. La lecture suit la sortie audio actuelle.")
+            let glasses = (try? AudioSessionManager.shared.configureForGlasses()) == true && AudioSessionManager.shared.isBluetoothHFPActive
+            speakResponse(glasses
+                ? "Je traduirai seulement ce qu’il dit, vers les lunettes. Dis « Arrête l’interprète » pour quitter."
+                : "Les lunettes ne sont pas la sortie audio. La traduction restera en sous-titres, sans haut-parleur de l’iPhone. Dis « Arrête l’interprète » pour quitter.")
             return true
         }
         if key == "affiche en francais ce qu il dit" {
@@ -385,14 +416,23 @@ extension VoiceAgentViewModel {
         }
         if key == "je confirme les taches" {
             let lines = EdithTalk.shared.pendingDecision
-            EdithTalk.shared.pendingDecision = []
             guard !lines.isEmpty else { speakResponse("Aucune tâche en attente."); return true }
+            let store = EKEventStore()
+            let existing = await reminders(in: store)
             var created = 0
+            var skipped = 0
             for line in lines {
+                if existing.contains(where: { EdithDesk.normalize($0) == EdithDesk.normalize(line) }) {
+                    skipped += 1
+                    continue
+                }
                 let result = (try? await ReminderTool().execute(args: ["title": line])) ?? ""
                 if result.lowercased().contains("added") || result.lowercased().contains("ajout") { created += 1 }
             }
-            speakResponse("\(created) tâche créée après confirmation. Aucun doublon volontaire.")
+            let after = await reminders(in: store)
+            let verified = lines.filter { line in after.contains(where: { EdithDesk.normalize($0).contains(EdithDesk.normalize(line)) }) }.count
+            EdithTalk.shared.pendingDecision = []
+            speakResponse("Créées : \(created). Déjà présentes : \(skipped). Relues dans Rappels : \(verified). Aucun doublon volontaire.")
             return true
         }
         if ["souffle moi le prochain point", "souffle le prochain point"].contains(key) {
@@ -422,9 +462,15 @@ extension VoiceAgentViewModel {
 
     private func handleInspectPlus(_ key: String, original: String) async -> Bool {
         if key.contains("guide moi avec le manuel") {
-            let step = EdithDesk.shared.currentStep
-            let page = EdithScan.shared.pages.indices.contains(EdithDesk.shared.cursor) ? EdithScan.shared.pages[EdithDesk.shared.cursor] : EdithDesk.shared.lastRead
-            speakResponse(step + (page.isEmpty ? " Aucune page de manuel associée." : " Page liée : " + String(page.prefix(180))))
+            let cursor = EdithDesk.shared.cursor
+            let pages = EdithScan.shared.pages
+            if EdithDesk.shared.steps.isEmpty, pages.isEmpty {
+                speakResponse("Aucune liste ni page de manuel. Prépare la liste dans Terrain ou scanne le manuel. Je n’invente pas l’étape.")
+                return true
+            }
+            let step = EdithDesk.shared.steps.isEmpty ? "Page \(min(cursor, max(pages.count - 1, 0)) + 1)" : EdithDesk.shared.currentStep
+            let page = pages.indices.contains(cursor) ? pages[cursor] : (pages.first ?? EdithDesk.shared.lastRead)
+            speakResponse(step + (page.isEmpty ? " Aucune page de manuel associée." : " Page liée : " + String(page.prefix(180))) + " La reprise utilise l’étape enregistrée.")
             return true
         }
         if key.contains("voyant est orange") || key == "adapte la suite" || key == "je confirme la branche" {
@@ -872,20 +918,51 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("prepare un message") {
-            let body = original.trimmingCharacters(in: .whitespacesAndNewlines)
-            let text = body.lowercased().contains("retard") ? "Je suis en retard. J’arrive dès que possible." : body
+            let text = EdithGuide.messageDraft(from: original)
+            guard !text.isEmpty else {
+                speakResponse("Dis le contenu du message. Je n’invente pas le texte.")
+                return true
+            }
             EdithTalk.shared.pendingMessage = text
-            speakResponse("Message préparé : « \(text) ». Dis le destinataire, puis « Je confirme le message ». Rien n’est envoyé.")
+            EdithTalk.shared.pendingRecipient = nil
+            EdithTalk.shared.awaitingRecipient = true
+            speakResponse("Message préparé d’après ta demande : « \(text) ». Dis le destinataire, puis « Je confirme le message ». Rien n’est envoyé.")
             return true
         }
         if key == "je confirme le message" {
-            speakResponse("Ouvre Messages sur l’iPhone pour envoyer. Je n’annonce pas un envoi sans preuve.")
+            guard let body = EdithTalk.shared.pendingMessage, !body.isEmpty else {
+                speakResponse("Aucun message préparé.")
+                return true
+            }
+            guard let recipient = EdithTalk.shared.pendingRecipient, !recipient.isEmpty else {
+                speakResponse("Nomme d’abord le destinataire. Rien n’est envoyé.")
+                return true
+            }
+            let parts = recipient.split(separator: "|", maxSplits: 1).map(String.init)
+            let digits = (parts.count == 2 ? parts[1] : "").filter { $0.isNumber || $0 == "+" }
+            let encoded = body.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? body
+            if !digits.isEmpty, let url = URL(string: "sms:\(digits)&body=\(encoded)") {
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                speakResponse("Messages ouvert pour \(parts[0]). Relis avant d’envoyer. Je n’annonce pas un envoi.")
+            } else {
+                speakResponse("Destinataire \(recipient) sans numéro utilisable. Ouvre Messages toi-même. Je n’annonce pas un envoi.")
+            }
+            EdithTalk.shared.pendingMessage = nil
+            EdithTalk.shared.pendingRecipient = nil
+            EdithTalk.shared.awaitingRecipient = false
             return true
         }
         if ["mets en pause", "mets en pause puis reprends"].contains(key) {
             let player = MPMusicPlayerController.systemMusicPlayer
             player.pause()
-            speakResponse(player.playbackState == .paused ? "Lecteur système en pause." : "Pause demandée. Le lecteur réellement disponible n’a pas confirmé l’état.")
+            let paused = player.playbackState == .paused
+            if key.contains("reprends") {
+                player.play()
+                let resumed = player.playbackState == .playing
+                speakResponse((paused ? "Lecteur système en pause. " : "Pause non confirmée. ") + (resumed ? "Reprise confirmée." : "Reprise demandée, état non confirmé."))
+            } else {
+                speakResponse(paused ? "Lecteur système en pause." : "Pause demandée. Le lecteur réellement disponible n’a pas confirmé l’état.")
+            }
             return true
         }
         if key == "reprends la lecture media" {
@@ -902,12 +979,18 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("photos de mon intervention") || key.contains("montre les photos") {
+            let day = EdithGuide.weekday(in: key)
             let photos = EdithMemory.shared.sightings.filter { sighting in
                 guard sighting.jpeg != nil else { return false }
-                if key.contains("mardi") { return Calendar.current.component(.weekday, from: sighting.date) == 3 }
+                if let day { return Calendar.current.component(.weekday, from: sighting.date) == day }
                 return true
+            }.sorted { $0.date > $1.date }
+            if photos.isEmpty {
+                speakResponse("Aucune photo d’intervention conservée pour cette demande. Seules les captures Édith autorisées sont indexées.")
+            } else {
+                let latest = photos[0]
+                speakResponse("\(photos.count) vue locale. Dernière : \(latest.date.formatted(date: .numeric, time: .shortened)), \(latest.place.isEmpty ? "lieu non noté" : latest.place).")
             }
-            speakResponse(photos.isEmpty ? "Aucune photo d’intervention conservée pour cette demande." : "\(photos.count) vue locale. Dernière : \(photos[0].date.formatted(date: .numeric, time: .shortened)), \(photos[0].place).")
             return true
         }
         if key.contains("importe les videos") || key.contains("importe les photos de mes lunettes") {
@@ -981,15 +1064,19 @@ extension VoiceAgentViewModel {
     private func sharpestFrame() async -> Data? {
         var best: (Data, Int)?
         for _ in 0..<8 {
-            guard !Task.isCancelled, isSessionActive else { return best?.0 }
+            guard !Task.isCancelled, isSessionActive else { return usableSharp(best) }
             if let frame = await detailedFrame() {
-                let score = EdithQuality.assess(frame).sharpness
-                if best == nil || score > best!.1 { best = (frame, score) }
-                if score >= 10, EdithQuality.assess(frame).usable { return frame }
+                let quality = EdithQuality.assess(frame)
+                if best == nil || quality.sharpness > best!.1 { best = (frame, quality.sharpness) }
             }
             try? await Task.sleep(nanoseconds: 400_000_000)
         }
-        return best?.0
+        return usableSharp(best)
+    }
+
+    private func usableSharp(_ best: (Data, Int)?) -> Data? {
+        guard let best else { return nil }
+        return EdithQuality.assess(best.0).usable ? best.0 : nil
     }
 
     private func startContinuousRead() {
@@ -1075,7 +1162,14 @@ extension VoiceAgentViewModel {
                     }
                     self.captionOriginal = heard
                     self.captionTranslated = translated
-                    if !captionsOnly { self.speakResponse(translated) }
+                    if !captionsOnly {
+                        let glasses = AudioSessionManager.shared.isBluetoothHFPActive
+                        if glasses {
+                            self.speakResponse(translated)
+                        } else {
+                            self.captionTranslated = translated
+                        }
+                    }
                 }
                 try? await Task.sleep(nanoseconds: 800_000_000)
             }
@@ -1112,11 +1206,15 @@ extension VoiceAgentViewModel {
 
     private func journalLookup(_ query: String) -> String {
         let key = EdithDesk.normalize(query)
-        let weekday = key.contains("mardi") ? 3 : Calendar.current.component(.weekday, from: Date())
-        if let meeting = MeetingStore.shared.meetings.first(where: { Calendar.current.component(.weekday, from: $0.startedAt) == weekday }) {
+        let weekday = EdithGuide.weekday(in: key) ?? Calendar.current.component(.weekday, from: Date())
+        let hour = EdithGuide.hour(in: key)
+        func near(_ date: Date) -> Bool {
+            Calendar.current.component(.weekday, from: date) == weekday && (hour == nil || abs(Calendar.current.component(.hour, from: date) - hour!) <= 1)
+        }
+        if let meeting = MeetingStore.shared.meetings.first(where: { near($0.startedAt) }) {
             return "Réunion du \(meeting.startedAt.formatted(date: .numeric, time: .shortened)). " + String(meeting.transcript.prefix(220))
         }
-        if let entry = EdithDesk.shared.entries.first(where: { Calendar.current.component(.weekday, from: $0.date) == weekday }) {
+        if let entry = EdithDesk.shared.entries.first(where: { near($0.date) }) {
             return "Souvenir du \(entry.date.formatted(date: .numeric, time: .shortened)). " + String(entry.text.prefix(220))
         }
         return "Aucune source autorisée pour ce moment. Les suppressions sont respectées."
@@ -1137,8 +1235,12 @@ extension VoiceAgentViewModel {
         }
         let start = Calendar.current.startOfDay(for: Date())
         let events = store.events(matching: store.predicateForEvents(withStart: start, end: start.addingTimeInterval(86400), calendars: nil))
-        let hour = EdithDesk.normalize(query).contains("dix") ? 10 : Calendar.current.component(.hour, from: Date())
-        guard let event = events.first(where: { Calendar.current.component(.hour, from: $0.startDate) == hour }) ?? events.first else {
+        let hour = EdithGuide.hour(in: query) ?? Calendar.current.component(.hour, from: Date())
+        let matches = events.filter { Calendar.current.component(.hour, from: $0.startDate) == hour }
+        if matches.count > 1 {
+            return "Plusieurs rendez-vous à \(hour) heures : " + matches.map { $0.title ?? "sans titre" }.joined(separator: " ; ") + ". Précise lequel."
+        }
+        guard let event = matches.first else {
             return "Aucun rendez-vous trouvé pour cette heure."
         }
         let title = event.title ?? "sans titre"
@@ -1150,10 +1252,18 @@ extension VoiceAgentViewModel {
     }
 
     private func decisions() -> [String] {
-        let text = MeetingStore.shared.meetings.first?.transcript ?? ""
-        return text.components(separatedBy: .newlines).filter {
-            let key = EdithDesk.normalize($0)
-            return key.contains("decide") || key.contains("il faut") || key.contains("on doit")
+        let text = MeetingStore.shared.meetings.prefix(2).map(\.transcript).joined(separator: "\n")
+        return text.components(separatedBy: .newlines).compactMap { line -> String? in
+            let key = EdithDesk.normalize(line)
+            guard key.contains("decide") || key.contains("il faut") || key.contains("on doit") else { return nil }
+            var spoken = line.trimmingCharacters(in: .whitespaces)
+            if let owner = line.split(separator: " ").first, line.lowercased().contains(" doit") {
+                spoken += " Responsable exprimé : \(owner)."
+            }
+            if line.range(of: #"\d{1,2}[ /.-]\d{1,2}"#, options: .regularExpression) != nil {
+                spoken += " Date exprimée dans la ligne."
+            }
+            return spoken
         }.prefix(5).map { $0 }
     }
 
@@ -1172,7 +1282,11 @@ extension VoiceAgentViewModel {
         let store = EKEventStore()
         let now = Date()
         let events = store.events(matching: store.predicateForEvents(withStart: now, end: now.addingTimeInterval(86400), calendars: nil))
-        guard let event = events.first(where: { !($0.location ?? "").isEmpty }) else {
+        let located = events.filter { !($0.location ?? "").isEmpty }
+        if located.count > 1 {
+            return "Plusieurs rendez-vous avec adresse : " + located.map { "\($0.title ?? "sans titre") — \($0.location ?? "")" }.joined(separator: " ; ") + ". Précise le lieu. Je n’ouvre pas Plans."
+        }
+        guard let event = located.first else {
             return "Aucun rendez-vous avec adresse. Je n’invente pas le lieu."
         }
         EdithTalk.shared.pendingMessage = event.location
@@ -1189,6 +1303,35 @@ extension VoiceAgentViewModel {
             UIApplication.shared.open(url, options: [:], completionHandler: nil)
             speakResponse("Plans ouvert vers \(place). Vérifie l’adresse.")
         }
+    }
+
+    private func resolveRecipient(_ original: String) async -> String {
+        let name = original.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name.count >= 2 else { return "Nomme le destinataire." }
+        let store = CNContactStore()
+        let granted = (try? await store.requestAccess(for: .contacts)) ?? false
+        guard granted else {
+            EdithTalk.shared.pendingRecipient = name
+            return "Contacts non autorisés. Destinataire noté : \(name), sans numéro. Dis « Je confirme le message ». Rien n’est envoyé."
+        }
+        let keys = [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactPhoneNumbersKey] as [CNKeyDescriptor]
+        let found = (try? store.unifiedContacts(matching: CNContact.predicateForContacts(matchingName: name), keysToFetch: keys)) ?? []
+        if found.count > 1 {
+            let listed = found.prefix(5).map { contact in
+                let label = [contact.givenName, contact.familyName].filter { !$0.isEmpty }.joined(separator: " ")
+                let tail = contact.phoneNumbers.first?.value.stringValue.filter(\.isNumber).suffix(2) ?? ""
+                return tail.isEmpty ? label : "\(label) finissant par \(tail)"
+            }
+            return "Plusieurs contacts : " + listed.joined(separator: " ; ") + ". Répète le nom complet ou les deux derniers chiffres. Rien n’est envoyé."
+        }
+        if let contact = found.first {
+            let label = [contact.givenName, contact.familyName].filter { !$0.isEmpty }.joined(separator: " ")
+            let phone = contact.phoneNumbers.first?.value.stringValue ?? ""
+            EdithTalk.shared.pendingRecipient = label + "|" + phone
+            return "Destinataire retenu : \(label)" + (phone.isEmpty ? ", sans numéro." : ".") + " Relis le message, puis dis « Je confirme le message ». Rien n’est envoyé."
+        }
+        EdithTalk.shared.pendingRecipient = name
+        return "Aucun contact nommé \(name). Destinataire noté sans numéro. Dis « Je confirme le message ». Rien n’est envoyé."
     }
 
     private func visualBlockedInDrive(_ key: String) -> Bool {

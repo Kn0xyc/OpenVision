@@ -13,8 +13,13 @@ final class EdithTalk: ObservableObject {
     var pendingCall: String?
     var pendingPhones: [String] = []
     var pendingMessage: String?
+    var pendingRecipient: String?
+    var awaitingRecipient = false
     var pendingTimers: [(Int, String)] = []
-    var telepromptIndex = 0
+    var telepromptIndex: Int {
+        get { UserDefaults.standard.integer(forKey: "edith.teleprompt") }
+        set { UserDefaults.standard.set(newValue, forKey: "edith.teleprompt") }
+    }
 
     func startPair(_ phrase: String) -> String? {
         let key = EdithDesk.normalize(phrase)
@@ -34,6 +39,8 @@ final class EdithTalk: ObservableObject {
         pendingCall = nil
         pendingPhones = []
         pendingMessage = nil
+        pendingRecipient = nil
+        awaitingRecipient = false
         pendingTimers = []
         return "Interprète arrêté."
     }

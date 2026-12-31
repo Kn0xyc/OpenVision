@@ -25,6 +25,55 @@ enum EdithGuide {
         return words[EdithDesk.normalize(raw)]
     }
 
+    static func firstPageNumber(in key: String) -> Int? {
+        let tokens = key.split(separator: " ").map(String.init)
+        if let index = tokens.firstIndex(of: "page"), tokens.indices.contains(index + 1), let value = pageNumber(tokens[index + 1]) {
+            return value
+        }
+        return tokens.compactMap(pageNumber).first
+    }
+
+    static func hour(in key: String) -> Int? {
+        let folded = EdithDesk.normalize(key)
+        if let digits = folded.split(separator: " ").compactMap({ Int($0) }).first(where: { (0...23).contains($0) }) {
+            return digits
+        }
+        let spoken: [(String, Int)] = [
+            ("vingt trois", 23), ("vingt deux", 22), ("vingt et une", 21), ("vingt", 20),
+            ("dix neuf", 19), ("dix huit", 18), ("dix sept", 17), ("seize", 16),
+            ("quinze", 15), ("quatorze", 14), ("treize", 13), ("douze", 12),
+            ("onze", 11), ("dix", 10), ("neuf", 9), ("huit", 8), ("sept", 7),
+            ("six", 6), ("cinq", 5), ("quatre", 4), ("trois", 3), ("deux", 2), ("une", 1)
+        ]
+        return spoken.first(where: { folded.contains($0.0) })?.1
+    }
+
+    static func weekday(in key: String) -> Int? {
+        let folded = EdithDesk.normalize(key)
+        let map = ["dimanche": 1, "lundi": 2, "mardi": 3, "mercredi": 4, "jeudi": 5, "vendredi": 6, "samedi": 7]
+        return map.first(where: { folded.contains($0.key) })?.value
+    }
+
+    static func zoomNeedle(in original: String) -> String {
+        let key = EdithDesk.normalize(original)
+        for prefix in ["zoome sur la ", "zoome sur le ", "zoome sur l ", "zoome sur "] {
+            if let range = key.range(of: prefix) {
+                let rest = String(key[range.upperBound...])
+                    .replacingOccurrences(of: "sur la meme photo", with: "")
+                    .trimmingCharacters(in: .whitespaces)
+                if !rest.isEmpty { return rest }
+            }
+        }
+        if key.contains("reference") { return "reference" }
+        return "reference"
+    }
+
+    static func messageDraft(from original: String) -> String {
+        let prefixes = ["prépare un message pour ", "prepare un message pour ", "Prépare un message pour ", "prépare un message ", "prepare un message "]
+        let payload = EdithPhrase.payload(original: original, after: prefixes).trimmingCharacters(in: .whitespacesAndNewlines)
+        return payload
+    }
+
     static func newLines(_ text: String, seen: inout Set<String>) -> [String] {
         var fresh: [String] = []
         for line in text.components(separatedBy: .newlines) {
@@ -40,7 +89,8 @@ enum EdithGuide {
     static func findFacts(_ query: String, pages: [(Int, String)]) -> String {
         let key = EdithDesk.normalize(query)
         let wantsDate = key.contains("date") || key.contains("limite") || key.contains("peremption")
-        let wantsTTC = key.contains("ttc") || key.contains("total")
+        let wantsTTC = key.contains("ttc")
+        let wantsTotal = key.contains("total") && !wantsTTC
         let wantsHT = key.contains(" ht") || key.hasSuffix(" ht") || key.contains("hors taxe")
         let wantsAcompte = key.contains("acompte")
         var hits: [String] = []
@@ -49,15 +99,16 @@ enum EdithGuide {
                 let folded = EdithDesk.normalize(line)
                 let date = folded.range(of: #"\b\d{1,2}[ /.-]\d{1,2}[ /.-]\d{2,4}\b"#, options: .regularExpression) != nil
                     || folded.contains("date limite") || folded.contains("a consommer")
-                let ttc = folded.contains("ttc") || (folded.contains("total") && !folded.contains("ht") && !folded.contains("acompte"))
+                let ttc = folded.contains("ttc")
                 let ht = folded.contains(" ht") || folded.contains("hors taxe") || folded.hasSuffix(" ht")
                 let acompte = folded.contains("acompte")
                 let cite = "Page \(page), ligne \(lineIndex + 1) : \(line.trimmingCharacters(in: .whitespaces))"
                 if wantsDate && date { hits.append(cite) }
                 else if wantsTTC && ttc && !ht && !acompte { hits.append(cite) }
+                else if wantsTotal && folded.contains("total") && !ht && !acompte { hits.append(cite) }
                 else if wantsHT && ht { hits.append(cite) }
                 else if wantsAcompte && acompte { hits.append(cite) }
-                else if !wantsDate && !wantsTTC && !wantsHT && !wantsAcompte {
+                else if !wantsDate && !wantsTTC && !wantsTotal && !wantsHT && !wantsAcompte {
                     let terms = key.split(separator: " ").map(String.init).filter { $0.count > 2 }
                     if terms.contains(where: { folded.contains($0) }) {
                         hits.append(cite)
