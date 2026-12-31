@@ -360,6 +360,11 @@ extension VoiceAgentViewModel {
             speakResponse(EdithLife.shared.whereParked())
             return true
         }
+        if key.contains("quel etait ce vin") || key.contains("ce canape") || key.contains("ou avons nous vu") || key.contains("cette place la derniere") {
+            let query = EdithPhrase.payload(original: original, after: ["quel était ce ", "quel etait ce ", "retrouve ce ", "où avons-nous vu ", "ou avons nous vu ", "comment était ", "comment etait "])
+            speakResponse(EdithMemory.shared.lastAppearance(query.isEmpty ? original : query))
+            return true
+        }
         if key.contains("challenge cette proposition") {
             let source = !rapportEdith.isEmpty ? rapportEdith : EdithDesk.shared.lastRead
             speakResponse(EdithCatalog.shared.challenge(source))

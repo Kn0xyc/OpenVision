@@ -451,6 +451,26 @@ extension VoiceAgentViewModel {
     }
 
     private func handleLife(_ key: String, original: String) async -> Bool {
+        if ["passe en mode concentration", "mode concentration"].contains(key) {
+            EdithLife.concentration = true
+            speakResponse("Mode concentration. Moins de suggestions. Même identité.")
+            return true
+        }
+        if ["quitte le mode concentration", "arrete le mode concentration"].contains(key) {
+            EdithLife.concentration = false
+            speakResponse("Mode concentration quitté.")
+            return true
+        }
+        if ["passe en mode exploration", "mode exploration"].contains(key) {
+            EdithLife.exploration = true
+            speakResponse("Mode exploration. Je peux proposer une aide visuelle si tu le demandes.")
+            return true
+        }
+        if ["quitte le mode exploration"].contains(key) {
+            EdithLife.exploration = false
+            speakResponse("Mode exploration quitté.")
+            return true
+        }
         if ["passe en mode discret", "mode discret"].contains(key) {
             EdithLife.discret = true
             speakResponse("Mode discret. Les réponses sont plus courtes. Dis « Détaille » pour le texte complet.")

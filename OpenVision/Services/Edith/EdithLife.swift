@@ -75,6 +75,32 @@ final class EdithLife: ObservableObject {
         set { UserDefaults.standard.set(min(100, max(0, newValue)), forKey: "edith.initiative") }
     }
 
+    static var curiosite: Int {
+        get {
+            let value = UserDefaults.standard.object(forKey: "edith.curiosite") as? Int
+            return value ?? 35
+        }
+        set { UserDefaults.standard.set(min(100, max(0, newValue)), forKey: "edith.curiosite") }
+    }
+
+    static var critique: Int {
+        get {
+            let value = UserDefaults.standard.object(forKey: "edith.critique") as? Int
+            return value ?? 85
+        }
+        set { UserDefaults.standard.set(min(100, max(0, newValue)), forKey: "edith.critique") }
+    }
+
+    static var concentration: Bool {
+        get { UserDefaults.standard.bool(forKey: "edith.concentration") }
+        set { UserDefaults.standard.set(newValue, forKey: "edith.concentration") }
+    }
+
+    static var exploration: Bool {
+        get { UserDefaults.standard.bool(forKey: "edith.exploration") }
+        set { UserDefaults.standard.set(newValue, forKey: "edith.exploration") }
+    }
+
     static func shorten(_ text: String) -> String {
         let first = text.split(whereSeparator: { ".!?".contains($0) }).first.map(String.init) ?? text
         let clean = first.trimmingCharacters(in: .whitespacesAndNewlines)

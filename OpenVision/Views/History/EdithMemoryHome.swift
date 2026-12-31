@@ -26,6 +26,7 @@ struct EdithMemoryHome: View {
             if pane == 0 {
                 NavigationStack {
                     List {
+                        Section("Souvenirs visuels") {
                         if filtered.isEmpty {
                             Text(query.isEmpty ? "Aucun souvenir visuel conservé." : "Aucun souvenir ne correspond.")
                                 .foregroundColor(.secondary)
@@ -51,6 +52,27 @@ struct EdithMemoryHome: View {
                                 .swipeActions {
                                     Button("Oublier", role: .destructive) {
                                         _ = EdithMemory.shared.forgetSighting(sighting.id)
+                                    }
+                                }
+                            }
+                        }
+                        }
+                        Section("Objets appris") {
+                            if memory.objects.isEmpty {
+                                Text("Aucun objet personnel enregistré.")
+                                    .foregroundColor(.secondary)
+                            } else {
+                                ForEach(memory.objects) { object in
+                                    VStack(alignment: .leading) {
+                                        Text(object.name)
+                                        Text("\(object.prints.count) angle(s). Ce n’est pas une identification certaine.")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    .swipeActions {
+                                        Button("Oublier", role: .destructive) {
+                                            _ = EdithMemory.shared.forget(object.name)
+                                        }
                                     }
                                 }
                             }

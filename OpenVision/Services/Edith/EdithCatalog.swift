@@ -47,6 +47,8 @@ final class EdithCatalog: ObservableObject {
         if suggestionMuted { return false }
         if EdithLife.discret || EdithLife.prive || Self.conduite { return false }
         if EdithLife.initiative < 20 { return false }
+        if EdithLife.curiosite < 15 { return false }
+        if EdithLife.concentration { return false }
         let day = Calendar.current.startOfDay(for: Date())
         if lastSuggestionAt < day { suggestionsToday = 0 }
         if suggestionsToday >= 3 { return false }
@@ -321,10 +323,11 @@ final class EdithCatalog: ObservableObject {
             }
         }
         let cited = sentences.prefix(6).enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: " ")
+        let caution = EdithLife.critique >= 70 ? " Esprit critique élevé : je ne transforme pas une formulation en preuve." : ""
         if hits.isEmpty {
-            return "Passages lus : \(cited). Aucune contradiction explicite trouvée dans tout le texte. Limite : analyse locale de formulations, pas une expertise."
+            return "Passages lus : \(cited). Aucune contradiction explicite trouvée dans tout le texte. Limite : analyse locale de formulations, pas une expertise." + caution
         }
-        return "Passages lus : \(cited). " + hits.prefix(4).joined(separator: " ") + " Limite : je ne certifie pas la cause."
+        return "Passages lus : \(cited). " + hits.prefix(4).joined(separator: " ") + " Limite : je ne certifie pas la cause." + caution
     }
 
     func interventionPrep() -> String {

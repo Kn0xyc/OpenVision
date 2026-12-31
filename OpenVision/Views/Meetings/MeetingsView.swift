@@ -35,6 +35,8 @@ struct MeetingsView: View {
                         Text(EdithCatalog.shared.kitchenSteps.isEmpty ? "Aucune étape de cuisine" : "Cuisine : étape \(EdithCatalog.shared.kitchenIndex + 1) sur \(EdithCatalog.shared.kitchenSteps.count)")
                         Text(EdithAutomations.shared.spokenList())
                             .font(.footnote)
+                        Text(EdithCatalog.shared.suitcaseItems.isEmpty ? "Valise vide" : "Valise : " + EdithCatalog.shared.suitcaseItems.joined(separator: ", "))
+                            .font(.footnote)
                     }
                 }
 

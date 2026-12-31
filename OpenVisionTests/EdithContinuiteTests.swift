@@ -292,4 +292,15 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertFalse(VoiceAgentViewModel.demandeRapport("Ne fais pas de rapport"))
         XCTAssertTrue(VoiceAgentViewModel.demandeRapport("Fais-moi un rapport complet sur ce que tu vois"))
     }
+
+    func testPersonalityDefaultsAndConcentrationBlocksSuggestion() {
+        XCTAssertEqual(UserDefaults.standard.object(forKey: "edith.curiosite") as? Int ?? 35, EdithLife.curiosite)
+        XCTAssertGreaterThanOrEqual(EdithLife.critique, 0)
+        let previous = EdithLife.concentration
+        EdithLife.concentration = true
+        XCTAssertFalse(EdithCatalog.shared.canSuggest())
+        EdithLife.concentration = previous
+        let network = EdithReport.local(objective: "rapport sur cette baie", facts: [], includePhotos: false)
+        XCTAssertTrue(network.contains("Aucune vue") || network.contains("réseau") || network.contains("reseau"))
+    }
 }

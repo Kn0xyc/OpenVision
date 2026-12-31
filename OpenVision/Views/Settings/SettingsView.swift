@@ -7,6 +7,8 @@ struct SettingsView: View {
     @AppStorage("edith.rapports") private var rapportsVisuels = false
     @AppStorage("edith.humour") private var humour = 20
     @AppStorage("edith.initiative") private var initiative = 40
+    @AppStorage("edith.curiosite") private var curiosite = 35
+    @AppStorage("edith.critique") private var critique = 85
     // MARK: - Environment
 
     @EnvironmentObject var settingsManager: SettingsManager
@@ -78,9 +80,13 @@ struct SettingsView: View {
                     NavigationLink("Hermes sur llm-server") { HermesSettingsView() }
                     Stepper("Initiative \(initiative)", value: $initiative, in: 0...100, step: 5)
                     Stepper("Humour \(humour)", value: $humour, in: 0...100, step: 5)
+                    Stepper("Curiosité \(curiosite)", value: $curiosite, in: 0...100, step: 5)
+                    Stepper("Esprit critique \(critique)", value: $critique, in: 0...100, step: 5)
                     Button("Personnalité par défaut") {
                         initiative = 40
                         humour = 20
+                        curiosite = 35
+                        critique = 85
                     }
                 } header: {
                     Text("Édith")

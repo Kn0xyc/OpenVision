@@ -2829,7 +2829,7 @@ final class VoiceAgentViewModel: ObservableObject {
         guard !text.isEmpty else { return }
         lastSpeech = text
         if !EdithLife.prive { recordAssistantReply(text) }
-        let shorten = EdithLife.discret || EdithLife.brief || EdithCatalog.conduite || EdithCatalog.onceBrief
+        let shorten = EdithLife.discret || EdithLife.brief || EdithLife.concentration || EdithCatalog.conduite || EdithCatalog.onceBrief
         if EdithCatalog.onceBrief { EdithCatalog.onceBrief = false }
         let spoken = shorten ? EdithLife.shorten(text) : text
         // Perceived latency ends here: the gap between this and speechEnd is the wearer's wait.

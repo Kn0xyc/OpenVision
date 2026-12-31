@@ -67,6 +67,12 @@ enum EdithReport {
             lines.append("Plan : écran. Message et code exacts s’ils sont lisibles, puis vérifications non destructives.")
         } else if blob.contains("renov") || blob.contains("piece") || blob.contains("mur") || blob.contains("fissure") {
             lines.append("Plan : maison. Zone, traces visibles, vue complémentaire. Un défaut apparent n’est pas une expertise.")
+        } else if blob.contains("baie") || blob.contains("switch") || blob.contains("vlan") || blob.contains("port") {
+            lines.append("Plan : réseau. Appareils, étiquettes, voyants et ports seulement s’ils sont visibles. Les mesures manquantes restent inconnues.")
+        } else if blob.contains("produit") || blob.contains("reference") || blob.contains("modele") {
+            lines.append("Plan : produit. Critères et modèle seulement s’ils sont lus. Aucun tarif inventé.")
+        } else if blob.contains("voyage") || blob.contains("visite") {
+            lines.append("Plan : scène personnelle. Récit prudent, sans identifier une personne ou un lieu sans base.")
         } else {
             lines.append("Plan : scène ordinaire. Pas de grille de maintenance.")
         }
