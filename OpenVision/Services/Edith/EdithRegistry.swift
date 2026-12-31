@@ -435,7 +435,7 @@ enum EdithRegistry {
               aliases: [], examples: ["Prépare-moi pour la réunion de dix heures"],
               usage: "Croise le calendrier autorisé et les notes locales, avec sources.", risk: .low),
         .init(id: "talk.acronym", plugin: "local.talk", title: "Acronyme",
-              aliases: ["explique le dernier acronyme"],
+              aliases: ["explique le dernier acronyme", "explique cet acronyme"],
               examples: ["Explique le dernier acronyme"], usage: "Explique le dernier acronyme à partir d’un lexique local, ou dit que le contexte manque.", risk: .low),
         .init(id: "talk.reply", plugin: "local.talk", title: "Réponse assistée",
               aliases: ["suggere une reponse courte a cette objection", "suggere une reponse"],
@@ -462,7 +462,7 @@ enum EdithRegistry {
               aliases: ["quelle photo manque pour finir", "quelle photo manque"],
               examples: ["Quelle photo manque pour finir ?"], usage: "Refuse de déclarer l’inspection complète si une vue obligatoire manque.", risk: .low),
         .init(id: "inspect.compare", plugin: "local.field", title: "Comparer avec un jour",
-              aliases: ["compare cette baie avec lundi", "compare le a celui d hier"],
+              aliases: ["compare cette baie avec lundi", "compare avec lundi", "compare le a celui d hier"],
               examples: ["Compare cette baie avec lundi"], usage: "Compare deux lectures datées, cite les sources, signale les écarts d’angle possibles.", risk: .low)
     ]
 

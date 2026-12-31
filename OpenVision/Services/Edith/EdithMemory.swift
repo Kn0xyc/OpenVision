@@ -103,6 +103,23 @@ final class EdithMemory: ObservableObject {
         return "Aucune observation conservée pour « \(query) ». Je n’invente pas où il se trouve maintenant."
     }
 
+    func findDocument(_ query: String) -> String {
+        let needle = EdithDesk.normalize(query)
+        guard needle.count >= 3 else { return "Précise le document à retrouver." }
+        let visual = archive.sightings.sorted { $0.date > $1.date }.first { sighting in
+            EdithDesk.normalize(sighting.text + " " + sighting.objects.joined(separator: " ")).contains(needle)
+                || needle.split(separator: " ").allSatisfy { EdithDesk.normalize(sighting.text).contains($0) }
+        }
+        if let visual {
+            let preuve = visual.jpeg == nil ? "sans photo" : "avec la vue conservée"
+            return "Document retrouvé le \(visual.date.formatted(date: .numeric, time: .shortened)), \(preuve). " + String(visual.text.prefix(180)) + " Le nom de fichier n’était pas nécessaire."
+        }
+        if let note = EdithDesk.shared.matches(query).first {
+            return "Mention retrouvée le \(note.date.formatted(date: .numeric, time: .shortened)) : \(String(note.text.prefix(180)))."
+        }
+        return "Aucun document conservé ne correspond à « \(query) ». Je n’invente pas le contenu."
+    }
+
     func learn(name: String, jpeg: Data, print: [Float]) throws -> String {
         var next = archive
         let key = EdithDesk.normalize(name)

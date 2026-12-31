@@ -88,6 +88,22 @@ final class EdithResidualTests: XCTestCase {
         }())
     }
 
+    func testURLProtocolStubAnswersEachRelayRoute() async throws {
+        EdithURLProtocolStub.hits = 0
+        EdithURLProtocolStub.paths = []
+        EdithURLProtocolStub.status = 200
+        EdithURLProtocolStub.body = Data(#"{"ok":true}"#.utf8)
+        let session = EdithURLProtocolStub.session()
+        let paths = ["capabilities", "edith/missions", "edith/memory", "edith/memory/export", "edith/speech", "edith/vision", "edith/compare", "edith/search", "edith/documents", "edith/suggestions", "edith/connectors", "edith/agents", "edith/privacy", "edith/weather", "edith/geocode"]
+        for path in paths {
+            let (_, response) = try await session.data(from: URL(string: "https://edith.test/v1/" + path)!)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200, path)
+        }
+        XCTAssertEqual(EdithURLProtocolStub.hits, paths.count)
+        XCTAssertEqual(Set(EdithURLProtocolStub.paths).count, paths.count)
+        XCTAssertFalse(EdithURLProtocolStub.paths.contains { $0.contains("Bearer") })
+    }
+
     func testOfflineBlocksRelayRefreshWithoutClaimingLiveCall() async {
         let previous = EdithPrivacy.offline
         EdithPrivacy.offline = true
@@ -156,6 +172,7 @@ final class EdithResidualTests: XCTestCase {
 
 final class EdithURLProtocolStub: URLProtocol {
     static var hits = 0
+    static var paths: [String] = []
     static var status = 200
     static var body = Data("{}".utf8)
 
@@ -167,6 +184,7 @@ final class EdithURLProtocolStub: URLProtocol {
 
     override func startLoading() {
         Self.hits += 1
+        if let path = request.url?.path { Self.paths.append(path) }
         let response = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Self.body)

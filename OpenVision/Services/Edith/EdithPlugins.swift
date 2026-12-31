@@ -60,6 +60,17 @@ final class EdithPlugins: ObservableObject {
     }
 
     func voiceSetting(_ phrase: String) -> String? {
+        let weatherOn = phrase == "active la meteo" || phrase == "active le plugin meteo"
+        let weatherOff = phrase == "desactive la meteo" || phrase == "desactive le plugin meteo"
+        if weatherOn || weatherOff {
+            guard UIApplication.shared.applicationState == .active else {
+                return "Ouvre Édith pour modifier les plugins."
+            }
+            set("relay.weather", weatherOn)
+            return weatherOn
+                ? "Plugin météo activé. La localisation n’est pas accordée par ce geste. Si le géocodage est coupé, donne une ville déjà enregistrée."
+                : "Plugin météo désactivé."
+        }
         let on = phrase.hasPrefix("active le plugin ")
         guard on || phrase.hasPrefix("desactive le plugin ") else { return nil }
         let name = phrase.split(separator: " ").dropFirst(3).joined(separator: " ")

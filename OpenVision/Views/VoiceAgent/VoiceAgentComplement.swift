@@ -191,7 +191,8 @@ extension VoiceAgentViewModel {
 
     private func handleMemory(_ key: String, original: String) async -> Bool {
         let memoryKeys = key.hasPrefix("retiens ce qui") || key.hasPrefix("ou ai je vu") || key.hasPrefix("apprends a reconnaitre")
-            || key.hasPrefix("oublie ") || key.hasPrefix("est ce m") || key.hasPrefix("retrouve ma") || key.hasPrefix("cherche ")
+            || key.hasPrefix("oublie ") || key.hasPrefix("est ce m") || key.hasPrefix("retrouve ma") || key.hasPrefix("retrouve la")
+            || key.hasPrefix("retrouve le") || key.hasPrefix("cherche ")
         if memoryKeys, !EdithPlugins.shared.enabled("local.memory") {
             speakResponse("Le plugin mémoire visuelle est désactivé.")
             return true
@@ -210,6 +211,11 @@ extension VoiceAgentViewModel {
             } catch {
                 speakResponse(EdithLife.prive ? "Mode privé. L’inventaire n’est pas conservé." : "Inventaire non enregistré. Vérifie le stockage.")
             }
+            return true
+        }
+        if key.hasPrefix("retrouve la facture") || key.hasPrefix("retrouve le ") || key.hasPrefix("retrouve la ") {
+            let query = EdithPhrase.payload(original: original, after: ["retrouve la ", "retrouve le ", "Retrouve la ", "Retrouve le "])
+            speakResponse(EdithMemory.shared.findDocument(query.isEmpty ? original : query))
             return true
         }
         if key.hasPrefix("ou ai je vu") || key.hasPrefix("ou est mon") || key.hasPrefix("ou est ma") {
@@ -325,7 +331,8 @@ extension VoiceAgentViewModel {
             speakResponse("Veille visuelle arrêtée.")
             return true
         }
-        if key.hasPrefix("quand ") && (key.contains("previens") || key.contains("voyant")) {
+        if (key.hasPrefix("quand ") || key.hasPrefix("dis moi quand") || key.hasPrefix("previens moi si"))
+            && (key.contains("previens") || key.contains("voyant") || key.contains("message") || key.contains("vert") || key.contains("orange") || key.contains("rouge")) {
             startConditionWatch(original)
             return true
         }
@@ -398,7 +405,7 @@ extension VoiceAgentViewModel {
             speakResponse(await meetingPrep(original))
             return true
         }
-        if key == "explique le dernier acronyme" {
+        if key == "explique le dernier acronyme" || key == "explique cet acronyme" || key.hasPrefix("explique l acronyme") {
             let source = meetingNotes.lastHeard.isEmpty ? (MeetingStore.shared.meetings.first?.segments.last?.text ?? EdithDesk.shared.lastRead) : meetingNotes.lastHeard
             speakResponse(EdithTalk.shared.explainAcronym(in: source))
             return true
@@ -502,8 +509,9 @@ extension VoiceAgentViewModel {
             speakResponse(EdithLife.shared.compareYesterday(current: current))
             return true
         }
-        if key.contains("compare cette baie") {
-            let previous = EdithMemory.shared.sightings.first { Calendar.current.component(.weekday, from: $0.date) == 2 }
+        if key.contains("compare cette baie") || (key.hasPrefix("compare avec ") && EdithGuide.weekday(in: key) != nil) {
+            let day = EdithGuide.weekday(in: key) ?? 2
+            let previous = EdithMemory.shared.sightings.first { Calendar.current.component(.weekday, from: $0.date) == day }
             let current = EdithDesk.shared.lastRead
             speakResponse(EdithInspect.shared.comparative(current: current, previous: previous?.text ?? EdithDesk.shared.reference, currentDate: Date(), previousDate: previous?.date))
             return true
@@ -1123,16 +1131,24 @@ extension VoiceAgentViewModel {
         let needle = EdithDesk.normalize(phrase)
         let task = Task { [weak self] in
             var hits = 0
+            var baseline = ""
             while let self, !Task.isCancelled, self.isSessionActive {
                 if !self.glassesManager.isStreaming {
                     self.speakResponse("Flux perdu. La surveillance est invalidée. Relance-la si tu veux continuer.")
                     return
                 }
                 if let frame = await self.detailedFrame() {
-                    let text = EdithDesk.normalize(await EdithField.screenText(frame) + " " + EdithField.colorName(frame))
-                    let matched = (needle.contains("orange") && text.contains("orange"))
-                        || (needle.contains("rouge") && text.contains("rouge"))
-                        || (needle.contains("vert") && text.contains("vert"))
+                    let raw = await EdithField.screenText(frame)
+                    let text = EdithDesk.normalize(raw + " " + EdithField.colorName(frame))
+                    if baseline.isEmpty { baseline = EdithDesk.normalize(raw) }
+                    let matched: Bool
+                    if needle.contains("message") {
+                        matched = !baseline.isEmpty && EdithDesk.normalize(raw) != baseline && !raw.isEmpty
+                    } else {
+                        matched = (needle.contains("orange") && text.contains("orange"))
+                            || (needle.contains("rouge") && text.contains("rouge"))
+                            || (needle.contains("vert") && text.contains("vert"))
+                    }
                     hits = matched ? hits + 1 : 0
                     if hits >= 2 {
                         self.speakResponse("Condition observée deux fois localement. Vérifie sur place. Ce n’est pas une alarme de sécurité.")
