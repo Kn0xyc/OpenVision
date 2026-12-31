@@ -1368,10 +1368,10 @@ final class VoiceAgentViewModel: ObservableObject {
         // photo capture. A *different* follow-up question must still go through, even while
         // the previous answer is generating/speaking.
         let now = Date()
-        let echo = EdithDesk.normalize(lastSpeech)
+        let spokenEcho = EdithDesk.normalize(lastSpeech)
         let heard = EdithDesk.normalize(command)
         if (ttsService.isSpeaking || NeuralSpeech.isAnySpeaking),
-           !heard.isEmpty, echo.contains(heard) || heard.contains(echo), echo.count > 8 {
+           !heard.isEmpty, spokenEcho.contains(heard) || heard.contains(spokenEcho), spokenEcho.count > 8 {
             print("[VoiceAgent] Ignoring likely TTS echo")
             return
         }

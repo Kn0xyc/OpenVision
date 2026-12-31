@@ -561,7 +561,14 @@ final class EdithCatalog: ObservableObject {
 
     static func compatibility(phrase: String, lastRead: String) -> String {
         let source = (phrase + " " + lastRead).trimmingCharacters(in: .whitespaces)
-        let refs = source.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).filter { $0.count >= 4 && $0.contains(where: \.isNumber) }
+        let pieces = source.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        var refs: [String] = []
+        for piece in pieces {
+            let word = String(piece)
+            if word.count >= 4 && word.contains(where: \.isNumber) {
+                refs.append(word)
+            }
+        }
         if refs.count < 2 {
             return "Il faut deux références. Lis la tienne puis l’autre. Je n’invente pas la compatibilité."
         }

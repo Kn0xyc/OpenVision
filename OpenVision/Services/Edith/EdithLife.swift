@@ -146,10 +146,15 @@ final class EdithLife: ObservableObject {
     func keptQuery() -> String {
         guard let kept else { return "" }
         let raw = kept.fallback ? kept.text : (kept.labels.isEmpty ? kept.text : kept.labels)
-        let tokens = EdithDesk.normalize(raw)
-            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-            .map(String.init)
-            .filter { $0.count > 2 && $0 != "moitie" && $0 != "vue" && $0 != "objet" && $0 != "isole" }
+        let folded = EdithDesk.normalize(raw)
+        let pieces = folded.split(separator: " ")
+        var tokens: [String] = []
+        for piece in pieces {
+            let word = String(piece)
+            if word.count > 2 && word != "moitie" && word != "vue" && word != "objet" && word != "isole" {
+                tokens.append(word)
+            }
+        }
         return tokens.prefix(4).joined(separator: " ")
     }
 
