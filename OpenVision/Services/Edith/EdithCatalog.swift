@@ -26,6 +26,7 @@ final class EdithCatalog: ObservableObject {
     var priceNotes: [String] = UserDefaults.standard.stringArray(forKey: "edith.prices") ?? []
     var treasure: [String] = []
     var treasureIndex = 0
+    var soundNotes: [String] = UserDefaults.standard.stringArray(forKey: "edith.sounds") ?? []
 
     private init() {
         kitchenSteps = UserDefaults.standard.stringArray(forKey: "edith.kitchen.steps") ?? []
@@ -436,6 +437,22 @@ final class EdithCatalog: ObservableObject {
 
     func soundHonest(_ what: String) -> String {
         "\(what) n’est pas classé localement. Ce n’est pas un détecteur de sécurité. Aucun échantillon n’est enregistré sans demande."
+    }
+
+    func keepSoundNote(_ text: String) -> String {
+        if EdithLife.prive { return "Mode privé. La note sonore n’est pas gardée." }
+        let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !line.isEmpty else { return "Dicte la note sonore à garder." }
+        soundNotes.insert(line, at: 0)
+        UserDefaults.standard.set(soundNotes, forKey: "edith.sounds")
+        return "Note sonore gardée à part des photos. Dis « Oublie la note sonore » pour l’effacer seule."
+    }
+
+    func forgetSoundNote() -> String {
+        guard !soundNotes.isEmpty else { return "Aucune note sonore." }
+        soundNotes.removeFirst()
+        UserDefaults.standard.set(soundNotes, forKey: "edith.sounds")
+        return "Note sonore oubliée. Les photos n’ont pas été touchées."
     }
 
     enum LanguageSource: String {

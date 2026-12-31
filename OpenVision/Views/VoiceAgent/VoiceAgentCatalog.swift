@@ -288,7 +288,16 @@ extension VoiceAgentViewModel {
             speakResponse(labels.isEmpty ? "Aucune ambiance déduite." : "Ambiance possible d’après \(labels). Aucune lecture Spotify n’est lancée.")
             return true
         }
-        if key.contains("bip de ma machine") || key.contains("ce bruit revient") || key.contains("note sonore") {
+        if key.contains("oublie la note sonore") {
+            speakResponse(EdithCatalog.shared.forgetSoundNote())
+            return true
+        }
+        if key.contains("garde une note sonore") || key.hasPrefix("note sonore ") {
+            let payload = EdithPhrase.payload(original: original, after: ["garde une note sonore ", "note sonore ", "Note sonore "])
+            speakResponse(EdithCatalog.shared.keepSoundNote(payload.isEmpty ? original : payload))
+            return true
+        }
+        if key.contains("bip de ma machine") || key.contains("ce bruit revient") {
             speakResponse(EdithCatalog.shared.soundHonest("Ce son"))
             return true
         }

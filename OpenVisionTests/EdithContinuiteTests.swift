@@ -439,6 +439,12 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertTrue(EdithPhrase.prepare("J’ai dit non").negated || EdithPhrase.prepare("J'ai dit non").key.contains("non"))
     }
 
+    func testSoundNoteIsSeparateFromPhotos() {
+        let catalog = EdithCatalog.shared
+        XCTAssertTrue(catalog.keepSoundNote("bip court").contains("à part") || catalog.keepSoundNote("bip court").contains("a part") || catalog.keepSoundNote("bip court").contains("privé") || catalog.keepSoundNote("bip court").contains("prive"))
+        XCTAssertTrue(catalog.forgetSoundNote().contains("oubli") || catalog.forgetSoundNote().contains("Aucune"))
+    }
+
     func testHardwareMatrixDoesNotInventSensors() {
         let spoken = EdithHardware.spokenMatrix()
         XCTAssertTrue(spoken.contains("inconnu") || spoken.contains("restreint") || spoken.contains("disponible"))

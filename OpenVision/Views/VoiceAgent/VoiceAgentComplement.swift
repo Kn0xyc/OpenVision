@@ -933,6 +933,10 @@ extension VoiceAgentViewModel {
             speakResponse(EdithPace.shared.stopChrono())
             return true
         }
+        if key.contains("allure a velo") || key.contains("suivi velo") {
+            speakResponse(EdithPace.shared.startRide { [weak self] text in self?.speakResponse(text) })
+            return true
+        }
         if key.contains("donne mon allure") {
             speakResponse(EdithPace.shared.start { [weak self] text in self?.speakResponse(text) })
             return true

@@ -130,7 +130,12 @@ enum EdithQuality {
         let labels = await EdithDesk.categories(jpeg)
         let image = UIImage(data: jpeg)
         var transforms: [String] = []
-        if jpeg != data { transforms.append("redressement local") }
+        if jpeg != data {
+            transforms.append("redressement local")
+            let before = assess(data)
+            let after = assess(jpeg)
+            transforms.append(after.sharpness >= before.sharpness ? "netteté conservée ou meilleure" : "netteté moins bonne, original à privilégier")
+        }
         return EdithFacts(
             jpeg: jpeg,
             captured: captured,

@@ -36,6 +36,12 @@ final class EdithPace: NSObject, CLLocationManagerDelegate {
         return "Suivi d’allure démarré. Les pauses sont exclues. Dis « Arrête l’allure » pour stopper. Aucun suivi permanent."
     }
 
+    func startRide(announce: @escaping (String) -> Void) -> String {
+        let started = start(announce: announce)
+        if started.contains("refusé") || started.contains("refuse") { return started }
+        return "Suivi vélo démarré sur demande. Les pauses sont exclues. Aucun capteur Oakley ou Garmin n’est lu."
+    }
+
     func startChrono() -> String {
         chronoStart = Date()
         laps = []
