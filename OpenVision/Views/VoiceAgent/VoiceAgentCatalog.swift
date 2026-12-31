@@ -30,7 +30,9 @@ extension VoiceAgentViewModel {
         if ["remets la personnalite par defaut", "personnalite par defaut"].contains(key) {
             EdithLife.humour = 20
             EdithLife.initiative = 40
-            speakResponse("Personnalité remise à initiative 40 et humour 20.")
+            EdithLife.curiosite = 35
+            EdithLife.critique = 85
+            speakResponse("Personnalité remise à initiative 40, humour 20, curiosité 35 et esprit critique 85.")
             return true
         }
         if ["dis une remarque legere", "un peu d humour"].contains(key) {
@@ -101,7 +103,7 @@ extension VoiceAgentViewModel {
                 speakResponse("Combien de minutes as-tu, aller-retour compris ?")
                 return true
             }
-            speakResponse(await EdithLife.shared.walkIdeas(minutes: minutes))
+            speakResponse(await EdithLife.shared.walkIdeas(minutes: minutes, query: EdithLife.walkQuery(in: key)))
             return true
         }
         if key.contains("pourquoi cette rue") || key.contains("ressemblait cette place") {
@@ -264,7 +266,8 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("raisonnement est il discutable") {
-            speakResponse("Je peux séparer faits et hypothèses. Sans source, je ne démonte pas un raisonnement inventé.")
+            let turns = ConversationContext.shared.turns.suffix(4).map(\.content)
+            speakResponse(EdithCatalog.shared.discussReasoning(turns))
             return true
         }
         if key.contains("qu avons nous oublie") {
@@ -332,7 +335,10 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("quelle police") {
-            speakResponse("Au mieux une famille approximative d’après la forme des lettres. Ce n’est pas une identification de police.")
+            let sample = EdithDesk.shared.lastRead
+            speakResponse(sample.isEmpty
+                ? "Aucun texte lu récemment. Je n’identifie pas une police sans lettres visibles."
+                : "Lettres lues : \(String(sample.prefix(60))). Au mieux une famille approximative. Ce n’est pas une identification de police.")
             return true
         }
         if key.contains("planche d inspiration") {
@@ -387,11 +393,21 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("ouvre mon dossier") && key.contains("pc") {
-            speakResponse(EdithDesktop.contract() + " " + EdithDesktop.simulate(action: "ouvrir un dossier", folder: "interdit", allowedFolder: "reunion"))
+            let folder = EdithDesktop.folderName(in: original)
+            let allowed = UserDefaults.standard.string(forKey: "edith.desktop.folder") ?? "reunion"
+            if folder.isEmpty {
+                speakResponse(EdithDesktop.contract() + " Nomme le dossier. Je n’ouvre rien.")
+            } else {
+                speakResponse(EdithDesktop.contract() + " " + EdithDesktop.simulate(action: "ouvrir un dossier", folder: folder, allowedFolder: allowed))
+            }
             return true
         }
         if key.contains("prends une vue a chaque etape") {
             speakResponse("La capture par étape n’est armée que pendant une inspection déjà commencée. Je ne photographie pas toute seule.")
+            return true
+        }
+        if key.contains("capacites des lunettes") || key.contains("matrice des lunettes") {
+            speakResponse(EdithHardware.spokenMatrix())
             return true
         }
         if key.contains("lis mes statistiques") {

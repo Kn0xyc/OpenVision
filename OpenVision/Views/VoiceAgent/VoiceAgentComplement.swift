@@ -212,6 +212,20 @@ extension VoiceAgentViewModel {
             catch { speakResponse("Objet non enregistré.") }
             return true
         }
+        if key.contains("oublie les souvenirs") && (key.contains("semaine") || key.contains("jours") || key.contains("periode")) {
+            let days = key.contains("semaine") ? 7 : (EdithLife.minutes(in: key) ?? 7)
+            speakResponse(EdithMemory.shared.forgetOlderThan(days: days))
+            return true
+        }
+        if key.hasPrefix("fusionne ") {
+            let query = EdithPhrase.payload(original: original, after: ["fusionne ", "Fusionne "])
+            speakResponse(EdithMemory.shared.mergeSimilar(query.isEmpty ? original : query))
+            return true
+        }
+        if key.contains("exporte les souvenirs") || key.contains("exporte la memoire") {
+            speakResponse(EdithMemory.shared.exportSpoken())
+            return true
+        }
         if key.hasPrefix("oublie ma ") || key.hasPrefix("oublie mon ") || key.hasPrefix("oublie l objet") {
             let name = EdithPhrase.payload(original: original, after: ["oublie ma ", "oublie mon ", "oublie l’objet ", "oublie l objet "])
             speakResponse(EdithMemory.shared.forget(name.isEmpty ? original : name))
@@ -557,10 +571,15 @@ extension VoiceAgentViewModel {
             if let count = peopleCount(in: key) { EdithLife.shared.servings = count }
             guard let image = await detailedFrame() else { speakResponse("Aucune vue."); return true }
             let facts = await EdithQuality.facts(image)
-            let dinner = EdithLife.shared.dinnerSuggestion(ingredients: EdithLife.ingredients(from: facts.text, labels: facts.labels))
-            EdithCatalog.shared.kitchenSteps = dinner.components(separatedBy: ". ").filter { !$0.isEmpty }
-            EdithCatalog.shared.kitchenIndex = 0
-            EdithCatalog.shared.persistKitchen()
+            let ingredients = EdithLife.ingredients(from: facts.text, labels: facts.labels)
+            let dinner = EdithLife.shared.dinnerSuggestion(ingredients: ingredients)
+            let recipe = EdithLife.shared.dinnerRecipeText(ingredients: ingredients)
+            if recipe.isEmpty {
+                EdithCatalog.shared.kitchenSteps = []
+                EdithCatalog.shared.persistKitchen()
+            } else {
+                EdithCatalog.shared.adoptKitchen(from: recipe)
+            }
             var spoken = dinner
             if EdithLife.initiative >= 40 && EdithCatalog.shared.canSuggest() {
                 spoken += " Je peux lancer un minuteur si tu veux."
@@ -601,10 +620,8 @@ extension VoiceAgentViewModel {
             return true
         }
         if ["guide moi a mon rythme", "repete l etape", "repete l'etape"].contains(key) {
-            let steps = EdithCatalog.shared.kitchenSteps
-            guard !steps.isEmpty else { speakResponse("Aucune étape de cuisine en cours."); return true }
-            let index = min(EdithCatalog.shared.kitchenIndex, steps.count - 1)
-            speakResponse("Étape \(index + 1) sur \(steps.count). \(steps[index])")
+            guard let spoken = EdithCatalog.shared.spokenKitchenStep() else { return false }
+            speakResponse(spoken)
             EdithCatalog.shared.persistKitchen()
             return true
         }
@@ -690,7 +707,7 @@ extension VoiceAgentViewModel {
                 speakResponse("Combien de minutes as-tu, aller-retour compris ? Dis par exemple 12, 30, 40 ou 55.")
                 return true
             }
-            var spoken = await EdithLife.shared.walkIdeas(minutes: minutes)
+            var spoken = await EdithLife.shared.walkIdeas(minutes: minutes, query: EdithLife.walkQuery(in: key))
             if key.contains("gratuit") {
                 spoken += " Tarif non vérifié. Je n’annonce pas la gratuité sans source."
             }
@@ -707,6 +724,10 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("raconte moi ce batiment") || key.contains("raconte ce batiment") {
+            if EdithLife.shared.walkLessOften, Date().timeIntervalSince(EdithLife.shared.lastWalkNarration) < 90 {
+                speakResponse("Narration déjà récente. Dis « Raconte-moi ce bâtiment » si tu veux quand même l’entendre.")
+                return true
+            }
             EdithLife.shared.lastWalkNarration = Date()
             speakResponse(await EdithLife.shared.describeBuilding(image: await detailedFrame()))
             return true

@@ -22,6 +22,7 @@ final class EdithCatalog: ObservableObject {
     var suitcaseItems: [String] = []
     var suitcaseDays: Int?
     var suitcaseOccasion = ""
+    var lastWeekendChoice = UserDefaults.standard.string(forKey: "edith.weekend.last") ?? ""
 
     private init() {
         kitchenSteps = UserDefaults.standard.stringArray(forKey: "edith.kitchen.steps") ?? []
@@ -258,8 +259,15 @@ final class EdithCatalog: ObservableObject {
             return "Budget entendu : \(budget!) euros. Aucune préférence confirmée. Nomme ce que la personne a aimé. Je n’invente pas un cadeau."
         }
         let recall = liked.prefix(3).map { String($0.text.prefix(100)) }.joined(separator: " ; ")
+        let taste = liked.compactMap { entry -> String? in
+            let text = EdithDesk.normalize(entry.text)
+            let nouns = ["lampe", "livre", "plante", "tasse", "montre", "sac", "bijou", "jeu", "disque", "tableau"]
+            return nouns.first(where: { text.contains($0) })
+        }.first
         if let budget {
-            return "Préférences rappelées : \(recall). Proposition adaptée au plafond de \(budget) euros : chercher un objet du même goût sous ce budget. Aucun prix de magasin n’est inventé."
+            let kind = taste ?? "objet du goût rappelé"
+            let scale = budget <= 25 ? "petit \(kind), format accessible" : (budget >= 70 ? "\(kind) plus consistant" : "\(kind) de milieu de gamme")
+            return "Préférences rappelées : \(recall). Proposition sous \(budget) euros : \(scale). Aucun prix de magasin n’est inventé."
         }
         return "Préférences rappelées : \(recall). Indique un budget pour adapter la proposition. Je n’invente pas le prix."
     }
@@ -280,11 +288,48 @@ final class EdithCatalog: ObservableObject {
         }
         if let budget = Self.budget(in: key) {
             parts.append("Plafond entendu : \(budget) euros.")
+            if lastWeekendChoice.contains("balade") {
+                parts.append(budget < 20 ? "Choix précédent : balade. Cette fois, une activité locale peu coûteuse, sans horaire inventé." : "Choix précédent : balade. Cette fois, une sortie différente dans le plafond, sans réservation.")
+            } else {
+                parts.append(budget < 20 ? "Proposition : balade ou visite libre, sans tarif inventé." : "Proposition : sortie locale dans le plafond, sans horaire inventé.")
+            }
         } else {
             parts.append("Budget non précisé.")
+            parts.append(lastWeekendChoice.isEmpty ? "Dis un budget pour varier la proposition." : "Dernier choix noté : \(lastWeekendChoice).")
         }
         parts.append("Aucune réservation n’est faite.")
+        lastWeekendChoice = parts.joined(separator: " ")
+        UserDefaults.standard.set(lastWeekendChoice, forKey: "edith.weekend.last")
         return parts.joined(separator: " ")
+    }
+
+    static func cookingSteps(from recipe: String) -> [String] {
+        let lines = recipe.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let numbered = lines.filter { $0.range(of: #"^\d+[\).:-]"#, options: .regularExpression) != nil }
+        if numbered.count >= 2 { return numbered }
+        let sentences = recipe.components(separatedBy: CharacterSet(charactersIn: ".!?")).map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.count > 18 }
+        return Array(sentences.prefix(8))
+    }
+
+    func adoptKitchen(from recipe: String) {
+        let steps = Self.cookingSteps(from: recipe)
+        kitchenSteps = steps
+        kitchenIndex = 0
+        persistKitchen()
+    }
+
+    func spokenKitchenStep() -> String? {
+        guard !kitchenSteps.isEmpty else { return nil }
+        let index = min(kitchenIndex, kitchenSteps.count - 1)
+        return "Étape \(index + 1) sur \(kitchenSteps.count). \(kitchenSteps[index])"
+    }
+
+    func discussReasoning(_ turns: [String]) -> String {
+        let facts = turns.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard !facts.isEmpty else { return "Aucun échange récent à discuter. Je n’invente pas un raisonnement." }
+        let last = facts.suffix(3).joined(separator: " ")
+        let challenged = challenge(last)
+        return "À partir des derniers propos, sans source externe. " + challenged
     }
 
     func speechOutline() -> String {

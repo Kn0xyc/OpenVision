@@ -57,7 +57,23 @@ enum EdithGuide {
             }
         }
         if hits.isEmpty { return "Je ne trouve pas ce passage dans les lectures conservées. Je n’invente ni date, ni total TTC, ni hors taxe." }
-        return hits.prefix(6).joined(separator: " ")
+        let marks = lookalikes(hits.joined(separator: " "))
+        let cited = hits.prefix(6).joined(separator: " ")
+        return marks.isEmpty ? cited : cited + " Ambiguïtés : " + marks.prefix(4).joined(separator: " ; ") + "."
+    }
+
+    static func lookalikes(_ text: String) -> [String] {
+        var notes: [String] = []
+        for token in text.split(whereSeparator: { $0.isWhitespace || $0 == "," || $0 == ";" }) {
+            let value = String(token)
+            let letters = value.rangeOfCharacter(from: .letters) != nil
+            let digits = value.rangeOfCharacter(from: .decimalDigits) != nil
+            if letters && digits && value.contains("0") { notes.append("\(value) peut contenir 0 ou O") }
+            if letters && digits && (value.contains("1") || value.contains("I") || value.contains("l")) {
+                notes.append("\(value) peut contenir 1, I ou l")
+            }
+        }
+        return notes
     }
 
     static func phones(in text: String) -> [String] {

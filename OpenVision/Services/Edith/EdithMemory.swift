@@ -9,6 +9,8 @@ struct EdithSighting: Codable, Identifiable {
     var objects: [String]
     var text: String
     var jpeg: Data?
+    var source: String?
+    var captureID: String?
 }
 
 struct EdithOwnedObject: Codable, Identifiable {
@@ -19,6 +21,7 @@ struct EdithOwnedObject: Codable, Identifiable {
 }
 
 private struct EdithMemoryArchive: Codable {
+    var version: Int = 2
     var sightings: [EdithSighting] = []
     var objects: [EdithOwnedObject] = []
     var photoReminder: EdithPhotoReminder?
@@ -28,6 +31,7 @@ private struct EdithMemoryArchive: Codable {
 
     init(from decoder: Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
+        version = try box.decodeIfPresent(Int.self, forKey: .version) ?? 1
         sightings = try box.decodeIfPresent([EdithSighting].self, forKey: .sightings) ?? []
         objects = try box.decodeIfPresent([EdithOwnedObject].self, forKey: .objects) ?? []
         photoReminder = try box.decodeIfPresent(EdithPhotoReminder.self, forKey: .photoReminder)
@@ -76,7 +80,7 @@ final class EdithMemory: ObservableObject {
         if EdithLife.prive { throw CocoaError(.fileWriteNoPermission) }
         var next = archive
         guard next.sightings.count < 80 else { throw CocoaError(.fileWriteOutOfSpace) }
-        next.sightings.insert(EdithSighting(place: place, objects: objects, text: text, jpeg: jpeg), at: 0)
+        next.sightings.insert(EdithSighting(place: place, objects: objects, text: text, jpeg: jpeg, source: "inventaire visuel"), at: 0)
         try persist(next)
     }
 
@@ -90,7 +94,8 @@ final class EdithMemory: ObservableObject {
         let note = EdithDesk.shared.matches(query).first
         if let visual, note == nil || visual.date >= (note?.date ?? .distantPast) {
             let preuve = visual.jpeg == nil ? "sans photo conservée" : "avec photo locale"
-            return "Dernière observation le \(visual.date.formatted(date: .numeric, time: .shortened)), lieu \(visual.place), \(preuve). Source : inventaire visuel. Ce n’est pas une position actuelle."
+            let source = visual.source ?? "inventaire visuel"
+            return "Dernière observation le \(visual.date.formatted(date: .numeric, time: .shortened)), lieu \(visual.place), \(preuve). Source : \(source). Ce n’est pas une position actuelle."
         }
         if let note {
             return "Dernière mention le \(note.date.formatted(date: .numeric, time: .shortened)) : \(String(note.text.prefix(180))). Source : souvenir texte. Ce n’est pas une position actuelle."
@@ -127,6 +132,57 @@ final class EdithMemory: ObservableObject {
         } catch {
             return "Oubli impossible. Déverrouille l’iPhone."
         }
+    }
+
+    func forgetOlderThan(days: Int) -> String {
+        guard days > 0 else { return "Précise une période en jours." }
+        let limit = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+        var next = archive
+        let before = next.sightings.count
+        next.sightings.removeAll { $0.date < limit }
+        let removed = before - next.sightings.count
+        guard removed > 0 else { return "Aucun souvenir visuel plus ancien que \(days) jour(s)." }
+        do {
+            try persist(next)
+            return "\(removed) souvenir(s) visuel(s) oublié(s) pour la période demandée."
+        } catch {
+            return "Oubli impossible. Déverrouille l’iPhone."
+        }
+    }
+
+    func mergeSimilar(_ query: String) -> String {
+        let needle = EdithDesk.normalize(query)
+        guard !needle.isEmpty else { return "Précise les souvenirs à fusionner." }
+        var next = archive
+        let matches = next.sightings.enumerated().filter { _, sighting in
+            EdithDesk.normalize((sighting.objects + [sighting.text, sighting.place]).joined(separator: " ")).contains(needle)
+        }
+        guard matches.count >= 2, let keep = matches.first else { return "Il faut au moins deux souvenirs proches pour fusionner." }
+        var merged = keep.element
+        for item in matches.dropFirst().map(\.element) {
+            for object in item.objects where !merged.objects.contains(object) { merged.objects.append(object) }
+            if merged.jpeg == nil { merged.jpeg = item.jpeg }
+            if item.date > merged.date { merged.date = item.date; merged.place = item.place }
+        }
+        let drop = Set(matches.dropFirst().map(\.element.id))
+        next.sightings.removeAll { drop.contains($0.id) }
+        if let index = next.sightings.firstIndex(where: { $0.id == merged.id }) {
+            next.sightings[index] = merged
+        }
+        do {
+            try persist(next)
+            return "Souvenirs fusionnés pour « \(query) ». La dernière date et la photo conservée restent la preuve."
+        } catch {
+            return "Fusion impossible."
+        }
+    }
+
+    func exportSpoken() -> String {
+        let lines = archive.sightings.prefix(20).map {
+            "\($0.date.ISO8601Format()) · \($0.place) · \($0.objects.joined(separator: ", "))"
+        }
+        if lines.isEmpty { return "Aucun souvenir visuel à exporter." }
+        return "Export local, sans photo : " + lines.joined(separator: " ; ")
     }
 
     func forget(_ name: String) -> String {

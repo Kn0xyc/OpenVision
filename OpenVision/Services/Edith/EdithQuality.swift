@@ -10,6 +10,11 @@ struct EdithFacts {
     var codes: [String]
     var quality: EdithQuality.Report
     var labels: String
+    var captureID = UUID()
+    var width = 0
+    var height = 0
+    var orientation = "up"
+    var transformations: [String] = []
 }
 
 enum EdithQuality {
@@ -123,7 +128,36 @@ enum EdithQuality {
         let text = (try? await EdithDesk.readText(jpeg)) ?? ""
         let codes = (try? await EdithDesk.readCodes(jpeg)) ?? []
         let labels = await EdithDesk.categories(jpeg)
-        return EdithFacts(jpeg: jpeg, captured: captured, text: text, codes: codes, quality: quality, labels: labels)
+        let image = UIImage(data: jpeg)
+        var transforms: [String] = []
+        if jpeg != data { transforms.append("redressement local") }
+        return EdithFacts(
+            jpeg: jpeg,
+            captured: captured,
+            text: text,
+            codes: codes,
+            quality: quality,
+            labels: labels,
+            captureID: UUID(),
+            width: Int(image?.size.width ?? 0),
+            height: Int(image?.size.height ?? 0),
+            orientation: Self.orientationName(image?.imageOrientation ?? .up),
+            transformations: transforms
+        )
+    }
+
+    static func orientationName(_ orientation: UIImage.Orientation) -> String {
+        switch orientation {
+        case .up: return "up"
+        case .down: return "down"
+        case .left: return "left"
+        case .right: return "right"
+        case .upMirrored: return "upMirrored"
+        case .downMirrored: return "downMirrored"
+        case .leftMirrored: return "leftMirrored"
+        case .rightMirrored: return "rightMirrored"
+        @unknown default: return "unknown"
+        }
     }
 
     static func fresh(_ date: Date, limit: TimeInterval = 20) -> Bool {

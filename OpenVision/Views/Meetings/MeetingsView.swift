@@ -37,6 +37,9 @@ struct MeetingsView: View {
                             .font(.footnote)
                         Text(EdithCatalog.shared.suitcaseItems.isEmpty ? "Valise vide" : "Valise : " + EdithCatalog.shared.suitcaseItems.joined(separator: ", "))
                             .font(.footnote)
+                        Text(EdithScan.shared.pages.isEmpty ? "Aucun scan en cours" : "Scan : \(EdithScan.shared.pages.count) page(s)")
+                        Text(EdithTalk.shared.pendingTimers.isEmpty ? "Aucun minuteur en attente d’accord" : "Minuteurs proposés : \(EdithTalk.shared.pendingTimers.count)")
+                        Text(EdithLife.shared.walkActive ? "Balade en cours" : "Aucune balade en cours")
                     }
                 }
 
@@ -63,7 +66,7 @@ struct MeetingsView: View {
                     }
                 }
             }
-            .navigationTitle("Réunions")
+            .navigationTitle("Activités")
             .searchable(text: $searchText, prompt: "Rechercher une réunion")
             .animation(.default, value: controller.isActive)
         }

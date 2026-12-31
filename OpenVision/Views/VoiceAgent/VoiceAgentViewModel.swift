@@ -88,6 +88,7 @@ final class VoiceAgentViewModel: ObservableObject {
     @Published var captionOriginal = ""
     @Published var captionTranslated = ""
     var complementTasks: [Task<Void, Never>] = []
+    private var sessionUntil: Date?
     private var runningAutomation = false
     @Published var isRecording = false
     /// Transient status shown after a recording finishes ("Saved to Photos" / a failure). Auto-clears.
@@ -426,6 +427,8 @@ final class VoiceAgentViewModel: ObservableObject {
         interruptedListening = false
         micHalted = false
         isSessionActive = true
+        let minutes = UserDefaults.standard.object(forKey: "edith.sessionMinutes") as? Int ?? 30
+        sessionUntil = Date().addingTimeInterval(TimeInterval(max(5, minutes) * 60))
         agentState = .connecting
 
         // Model memory follows the History conversation window (5-min inactivity), NOT the wake
@@ -556,6 +559,7 @@ final class VoiceAgentViewModel: ObservableObject {
     }
 
     func stopSession() {
+        sessionUntil = nil
         targetID = nil
         seenScene = nil
         EdithDesk.shared.monitoring = ""
@@ -1172,6 +1176,18 @@ final class VoiceAgentViewModel: ObservableObject {
 
         let local = prepared.key
         let plugins = EdithPlugins.shared
+        if let until = sessionUntil, Date() > until, isSessionActive {
+            stopSession()
+            speakResponse("La durée de session est écoulée. Dis « Prolonge la session » seulement après l’avoir relancée, ou touche l’orbe.")
+            return
+        }
+        if local.hasPrefix("prolonge la session") {
+            guard isSessionActive else { speakResponse("Aucune session à prolonger."); return }
+            let extra = EdithLife.minutes(in: local) ?? 10
+            sessionUntil = Date().addingTimeInterval(TimeInterval(extra * 60))
+            speakResponse("Session prolongée de \(extra) minutes. L’arrêt volontaire reste prioritaire.")
+            return
+        }
         if ["termine la session", "arrete la session", "coupe le micro"].contains(local) {
             if local == "coupe le micro" { micHalted = true }
             stopSession()
@@ -3273,7 +3289,7 @@ extension VoiceAgentViewModel {
                 openDesk(.inspection)
                 say("Vérifie les vues et confirme sur l’iPhone avant de les envoyer à ChatGPT.")
             case "ouvre mon espace": openDesk(.home); say("Espace Édith ouvert.")
-            case "etat des lunettes": say(glassesManager.hardware + ". " + glassesManager.powerAlert)
+            case "etat des lunettes": say(glassesManager.hardware + ". " + glassesManager.powerAlert + " " + EdithHardware.spokenMatrix())
             case "fais mon briefing", "etat des missions":
                 await desk.refresh()
                 let n = desk.jobs.filter { $0.pending }.count

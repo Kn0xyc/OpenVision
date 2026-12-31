@@ -7,6 +7,21 @@ enum EdithDesktop {
         "Contrat local Édith Desktop, agent non opérationnel. Actions prévues : " + allowed.joined(separator: ", ") + ". Authentification locale obligatoire. Aucun shell distant, aucune exposition publique, aucune activation silencieuse."
     }
 
+    static func folderName(in original: String) -> String {
+        let folded = EdithDesk.normalize(original)
+        for marker in ["dossier ", "folder "] {
+            if let range = folded.range(of: marker) {
+                var rest = String(folded[range.upperBound...])
+                for stop in [" sur le pc", " sur pc", " du pc", " pc"] {
+                    if let cut = rest.range(of: stop) { rest = String(rest[..<cut.lowerBound]) }
+                }
+                let name = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !name.isEmpty { return name }
+            }
+        }
+        return ""
+    }
+
     static func simulate(action: String, folder: String, allowedFolder: String) -> String {
         let key = EdithDesk.normalize(action)
         guard allowed.contains(where: { key.contains($0) }) else {

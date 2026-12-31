@@ -94,6 +94,17 @@ struct EdithPluginCatalogue: View {
                 Button { adding = true } label: { Label("Ajouter un plugin", systemImage: "plus.circle") }
             }
             nativeControls
+            Section("Disponibilité du registre") {
+                ForEach(EdithRegistry.actions.filter { EdithRegistry.availability(of: $0).0 != "prêt" }.prefix(8), id: \.id) { action in
+                    let state = EdithRegistry.availability(of: action)
+                    VStack(alignment: .leading) {
+                        Text(action.title)
+                        Text("\(state.0) · \(state.1)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
             Section("Relais Édith") {
                 ForEach(EdithEndpoint.allCases.filter { matches($0.title, plugins.enabled($0)) }, id: \.self) { route in
                     Toggle(isOn: toggle("relay." + route.rawValue)) {

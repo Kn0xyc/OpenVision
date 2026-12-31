@@ -19,6 +19,13 @@ struct EdithAction: Identifiable, Equatable {
     var lockScreen: String = "état public seulement"
     var timeoutSeconds: Int = 20
     var cancellable: Bool = true
+    var constraints: [String] = []
+    var context: String = "session locale"
+    var providers: [String] = ["iPhone"]
+    var storage: String = "session"
+    var rights: [String] = []
+    var result: String = "réponse parlée"
+    var reason: String = ""
     var voiceToggle: Bool { risk != .privacy }
 
     func matches(_ key: String) -> Bool { aliases.contains(key) }
@@ -29,13 +36,69 @@ enum EdithRegistry {
     static let actions: [EdithAction] = session + help + report + scan + field + assist + memory + talk + inspect + daily + relay + plugins
 
     static func action(for key: String) -> EdithAction? {
-        actions.first { $0.matches(key) }
+        actions.first { $0.matches(key) }.map(typed)
+    }
+
+    static func typed(_ action: EdithAction) -> EdithAction {
+        var next = action
+        if action.plugin.hasPrefix("relay.") {
+            next.providers = ["relais V4"]
+            next.storage = "serveur existant, session propriétaire"
+            next.rights = ["plugin relais", "mode réseau"]
+            next.context = "après activation du plugin"
+            next.result = "contenu relais ou refus"
+        } else if action.plugin == "tesla" {
+            next.providers = ["Raccourcis iOS"]
+            next.storage = "aucun état véhicule"
+            next.rights = ["Tesla activé", "Face ID"]
+            next.constraints = ["aucune commande sans confirmation"]
+            next.result = "ouverture du raccourci, pas l’état du véhicule"
+        } else if action.plugin.hasPrefix("privacy.") {
+            next.providers = action.plugin.contains("chatgpt") ? ["ChatGPT"] : (action.plugin.contains("produits") ? ["Open Food Facts"] : ["relais V4"])
+            next.storage = "consentement local"
+            next.rights = ["consentement distinct"]
+            next.result = "rapport ou identification seulement si autorisé"
+        } else if action.id.hasPrefix("life.album") {
+            next.parameters = ["durée", "nombre de photos", "source"]
+            next.storage = "session album, puis mémoire si gardé"
+            next.constraints = ["durée obligatoire", "pas de publication"]
+            next.result = "album proposé, rien n’est publié"
+        } else if action.id.hasPrefix("life.walk") {
+            next.parameters = ["minutes aller-retour"]
+            next.providers = ["Plans", "position autorisée"]
+            next.storage = "session balade"
+            next.constraints = ["durée obligatoire", "hors réseau bloqué"]
+            next.result = "choix calculés ou refus"
+        } else if action.id.hasPrefix("life.look") {
+            next.parameters = ["côté", "rang"]
+            next.storage = "régions de la photo source"
+            next.result = "région, ambiguïté ou preuve datée"
+        } else if action.id.hasPrefix("daily.timer") {
+            next.parameters = ["minutes", "nom"]
+            next.storage = "notification locale après confirmation"
+            next.rights = ["notifications"]
+            next.result = "minuteur créé ou échec"
+        } else if action.plugin.hasPrefix("local.memory") {
+            next.storage = "Application Support edith-v3"
+            next.rights = ["plugin mémoire"]
+            next.result = "souvenir daté ou absence de preuve"
+        } else if action.plugin.hasPrefix("local.") {
+            next.providers = ["iPhone"]
+            next.storage = action.plugin.contains("memory") ? "mémoire locale" : "session"
+            next.rights = ["plugin \(action.plugin)"]
+        }
+        if action.risk == .confirm { next.rights.append("confirmation") }
+        if action.risk == .privacy { next.rights.append("biométrie ou réglage") }
+        next.reason = action.usage
+        return next
     }
 
     static func usage(for query: String) -> String {
         let key = EdithPhrase.prepare(query).key
-        if let action = action(for: key) ?? actions.first(where: { $0.title.localizedStandardContains(query) || $0.aliases.contains(where: { key.contains($0) }) }) {
-            return "\(action.title). \(action.usage) Exemple : \(action.examples.first ?? action.aliases[0])."
+        if let found = action(for: key) ?? actions.first(where: { $0.title.localizedStandardContains(query) || $0.aliases.contains(where: { key.contains($0) }) }) {
+            let action = typed(found)
+            let params = action.parameters.isEmpty ? "aucun paramètre obligatoire" : action.parameters.joined(separator: ", ")
+            return "\(action.title). \(action.usage) Domaine \(action.domain). Paramètres : \(params). Stockage : \(action.storage). Fournisseurs : \(action.providers.joined(separator: ", ")). Résultat : \(action.result). Exemple : \(action.examples.first ?? action.aliases[0])."
         }
         return "Je ne trouve pas cette commande. Dis « Que peux-tu faire ? »."
     }

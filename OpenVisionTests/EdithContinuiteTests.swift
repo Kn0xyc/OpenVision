@@ -227,7 +227,9 @@ final class EdithContinuiteTests: XCTestCase {
         life.pendingRestaurant = nil
         XCTAssertTrue(life.rememberPlace("", day: "samedi").contains("Nomme"))
         life.pendingRestaurant = "parc des tilleuls"
-        let saved = life.rememberPlace("", day: "samedi")
+        XCTAssertTrue(life.rememberPlace("", day: "samedi").contains("Nomme"))
+        life.pendingRestaurant = "restaurant des tilleuls"
+        let saved = life.rememberPlace("restaurant des tilleuls", day: "samedi")
         XCTAssertTrue(saved.contains("samedi") || saved.contains("privé") || saved.contains("prive") || saved.contains("enregistr"))
         life.pendingRestaurant = nil
     }
@@ -279,6 +281,10 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertTrue(found.contains("Page 1"))
         XCTAssertTrue(found.contains("TTC") || found.contains("ttc") || found.contains("12"))
         XCTAssertFalse(found.contains("Total HT 10"))
+        let mixed = EdithGuide.findFacts("trouve la reference", pages: [(1, "Référence VL4N0")])
+        XCTAssertTrue(mixed.contains("VL4N0") || mixed.contains("Ambigu"))
+        XCTAssertFalse(EdithGuide.lookalikes("VLAN10").isEmpty)
+        XCTAssertTrue(EdithGuide.lookalikes("bonjour").isEmpty)
     }
 
     func testAutomationAllowsInventoryAndBoxSteps() {
@@ -312,5 +318,93 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertTrue(allowed.contains("rien n’est ouvert") || allowed.contains("rien n'est ouvert"))
         let shell = EdithDesktop.simulate(action: "lance un shell", folder: "reunion", allowedFolder: "reunion")
         XCTAssertTrue(shell.contains("hors contrat"))
+        XCTAssertEqual(EdithDesktop.folderName(in: "ouvre mon dossier secret sur le pc"), "secret")
+        XCTAssertEqual(EdithDesktop.folderName(in: "ouvre mon dossier reunion sur le pc"), "reunion")
+    }
+
+    func testRegistryTypedFieldsAreExposed() {
+        let look = EdithRegistry.action(for: "regarde moi ca")
+        XCTAssertEqual(look?.storage, "régions de la photo source")
+        XCTAssertFalse(look?.providers.isEmpty ?? true)
+        XCTAssertTrue(EdithRegistry.usage(for: "regarde moi ca").contains("Stockage"))
+        let timer = EdithRegistry.typed(EdithRegistry.actions.first { $0.id == "daily.timer" }!)
+        XCTAssertTrue(timer.parameters.contains("minutes"))
+    }
+
+    func testCaptureFactsCarryIdentityAndSize() {
+        var facts = EdithFacts(jpeg: Data([1, 2, 3]), captured: Date(), text: "étiquette", codes: [], quality: EdithQuality.assess(Data([1])), labels: "")
+        facts.width = 640
+        facts.height = 480
+        facts.orientation = "right"
+        facts.transformations = ["redressement local"]
+        let report = EdithReport.local(objective: "rapport sur cette lampe", facts: [facts], includePhotos: false)
+        XCTAssertTrue(report.contains(facts.captureID.uuidString))
+        XCTAssertTrue(report.contains("640"))
+        XCTAssertTrue(report.contains("right"))
+        XCTAssertTrue(report.contains("redressement"))
+    }
+
+    func testKitchenStepsComeFromRecipeNotAnnouncement() {
+        let steps = EdithCatalog.cookingSteps(from: "1. Couper les tomates.\n2. Cuire les pâtes douze minutes.\n3. Mélanger.")
+        XCTAssertEqual(steps.count, 3)
+        XCTAssertTrue(steps[1].contains("pâtes") || steps[1].contains("pates") || steps[1].contains("douze"))
+        let catalog = EdithCatalog.shared
+        catalog.kitchenSteps = []
+        XCTAssertNil(catalog.spokenKitchenStep())
+        catalog.adoptKitchen(from: "1. Couper.\n2. Servir chaud.")
+        XCTAssertTrue(catalog.spokenKitchenStep()?.contains("Étape 1") == true)
+        catalog.kitchenSteps = []
+        catalog.persistKitchen()
+    }
+
+    func testGiftUsesTasteAndBudgetScale() {
+        try? EdithDesk.shared.remember("elle a aime cette lampe")
+        let cheap = EdithCatalog.shared.giftIdea(query: "idee de cadeau a moins de 20 euros")
+        let dear = EdithCatalog.shared.giftIdea(query: "idee de cadeau a moins de 80 euros")
+        XCTAssertTrue(cheap.contains("20"))
+        XCTAssertTrue(dear.contains("80"))
+        XCTAssertNotEqual(cheap, dear)
+        XCTAssertTrue(cheap.contains("lampe") || cheap.contains("goût") || cheap.contains("gout") || cheap.contains("Préférences") || cheap.contains("Preferences"))
+    }
+
+    func testWalkQueryVariesAndWeekendVaries() {
+        XCTAssertEqual(EdithLife.walkQuery(in: "balade vers un monument"), "monument")
+        XCTAssertEqual(EdithLife.walkQuery(in: "j ai quarante minutes"), "parc")
+        let first = EdithCatalog.shared.weekendIdea(query: "prepare une sortie pour samedi moins de 15 euros")
+        let second = EdithCatalog.shared.weekendIdea(query: "prepare une sortie pour dimanche moins de 40 euros")
+        XCTAssertTrue(first.contains("samedi"))
+        XCTAssertTrue(second.contains("dimanche"))
+        XCTAssertNotEqual(first, second)
+    }
+
+    func testMemoryForgetPeriodAndExport() {
+        let spoken = EdithMemory.shared.exportSpoken()
+        XCTAssertTrue(spoken.contains("souvenir") || spoken.contains("Export") || spoken.contains("Aucun"))
+        XCTAssertTrue(EdithMemory.shared.forgetOlderThan(days: 0).contains("période") || EdithMemory.shared.forgetOlderThan(days: 0).contains("periode"))
+        XCTAssertTrue(EdithMemory.shared.mergeSimilar("").contains("Précise") || EdithMemory.shared.mergeSimilar("").contains("Precise"))
+    }
+
+    func testScanCancelLeavesNoPages() {
+        let scan = EdithScan.shared
+        _ = scan.start()
+        scan.pages = ["page un", "page deux"]
+        XCTAssertEqual(scan.pages.count, 2)
+        _ = scan.cancel()
+        XCTAssertTrue(scan.pages.isEmpty)
+        XCTAssertFalse(scan.active)
+    }
+
+    func testHardwareMatrixDoesNotInventSensors() {
+        let spoken = EdithHardware.spokenMatrix()
+        XCTAssertTrue(spoken.contains("inconnu") || spoken.contains("restreint") || spoken.contains("disponible"))
+        XCTAssertTrue(spoken.contains("Hey Meta"))
+        XCTAssertFalse(spoken.contains("100 %") && spoken.contains("Batterie : 100"))
+    }
+
+    func testReasoningUsesActualTurns() {
+        let empty = EdithCatalog.shared.discussReasoning([])
+        XCTAssertTrue(empty.contains("invente"))
+        let discussed = EdithCatalog.shared.discussReasoning(["Le voyant est ouvert.", "Plus tard le voyant est fermé."])
+        XCTAssertTrue(discussed.contains("Contradiction") || discussed.contains("ouvert") || discussed.contains("ferm"))
     }
 }

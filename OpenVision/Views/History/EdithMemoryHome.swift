@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct EdithMemoryHome: View {
     @ObservedObject private var memory = EdithMemory.shared
@@ -80,6 +81,19 @@ struct EdithMemoryHome: View {
                     }
                     .navigationTitle("Mémoire")
                     .searchable(text: $query, prompt: "Rechercher un souvenir")
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Menu("Mémoire") {
+                                Button("Exporter sans photo") {
+                                    query = ""
+                                    UIPasteboard.general.string = EdithMemory.shared.exportSpoken()
+                                }
+                                Button("Oublier plus de 7 jours", role: .destructive) {
+                                    _ = EdithMemory.shared.forgetOlderThan(days: 7)
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
                 ConversationListView()

@@ -79,6 +79,10 @@ enum EdithReport {
         for (index, fact) in facts.enumerated() {
             lines.append("")
             lines.append("Vue \(index + 1)")
+            lines.append("Capture : \(fact.captureID.uuidString), \(fact.width)×\(fact.height), orientation \(fact.orientation)")
+            if !fact.transformations.isEmpty {
+                lines.append("Transformations : " + fact.transformations.joined(separator: ", "))
+            }
             lines.append("Fraîcheur : \(EdithQuality.fresh(fact.captured) ? "prise pour cette demande" : "vue trop ancienne, à reprendre")")
             lines.append("Qualité : \(fact.quality.advice)")
             if !fact.labels.isEmpty { lines.append("Indices visuels locaux : \(fact.labels). Ce n’est pas une identification certaine.") }

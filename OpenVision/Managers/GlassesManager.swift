@@ -221,7 +221,7 @@ final class GlassesManager: ObservableObject {
                 let hot = state.thermalLevel == .severe || state.thermalLevel == .critical || state.thermalLevel == .emergency || state.thermalLevel == .shutdown
                 let folded = state.hingeState == .closed
                 self.hardware = [battery, worn, folded ? "repliées" : state.hingeState == .open ? "ouvertes" : "position inconnue"].joined(separator: " · ")
-                self.powerAlert = hot ? "Surchauffe des lunettes" : (state.batteryLevel ?? 100) <= 15 ? "Batterie faible" : ""
+                self.powerAlert = hot ? "Surchauffe des lunettes" : ((state.batteryLevel.map { $0 <= 15 } ?? false) ? "Batterie faible" : "")
                 guard let session = self.deviceSession, self.camera != nil, self.detailMode == false else { return }
                 if hot || (UserDefaults.standard.bool(forKey: "edith.autoPause") && (folded || state.donState == .doffed)) {
                     if session.state == .started { session.pause(); self.pausedByWear = true }

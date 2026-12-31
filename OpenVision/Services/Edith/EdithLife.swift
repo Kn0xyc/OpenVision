@@ -158,6 +158,10 @@ final class EdithLife: ObservableObject {
         if usedHalfFallback {
             return "Je ne peux pas juger deux objets séparés. " + named.joined(separator: " ; ") + "."
         }
+        let distinct = Set(regions.map { $0.labels.isEmpty ? $0.text : $0.labels }.filter { !$0.isEmpty })
+        if distinct.count >= 2 {
+            return "Deux zones distinctes sur la même photo : " + named.joined(separator: " ; ") + ". Ce n’est pas une identification certaine."
+        }
         return "Lecture locale, sans certitude d’identification : " + named.joined(separator: " ; ") + "."
     }
 
@@ -441,6 +445,11 @@ final class EdithLife: ObservableObject {
             + " Pistes locales : " + hits.map { "\($0.documentTitle) — \(String($0.text.prefix(80)))" }.joined(separator: " ; ")
     }
 
+    func dinnerRecipeText(ingredients: [String]) -> String {
+        let query = (noOven ? "sans four " : "") + ingredients.joined(separator: " ")
+        return DocumentStore.shared.search(query, k: 1).first?.text ?? ""
+    }
+
     func dropIngredient(_ name: String) -> String {
         let key = EdithDesk.normalize(name)
         lastIngredients.removeAll { EdithDesk.normalize($0).contains(key) || key.contains(EdithDesk.normalize($0)) }
@@ -491,12 +500,20 @@ final class EdithLife: ObservableObject {
             + ". Source : Plans. Plans reçoit une position approximative pour cette recherche. Dis « Raconte-moi ce bâtiment », « Moins souvent », « Retiens ce restaurant pour samedi » ou « Arrête la balade »."
     }
 
-    func walkIdeas(minutes: Int) async -> String {
+    static func walkQuery(in key: String) -> String {
+        if key.contains("monument") { return "monument" }
+        if key.contains("musee") || key.contains("musée") { return "musée" }
+        if key.contains("restaurant") || key.contains("cafe") || key.contains("café") { return "café" }
+        if key.contains("jardin") { return "jardin" }
+        return "parc"
+    }
+
+    func walkIdeas(minutes: Int, query: String = "parc") async -> String {
         if EdithPrivacy.offline { return EdithPrivacy.refuseRemote("La proposition de balade") }
         let (location, place) = await LocationHelper.shared.currentPlace()
         guard let location else { return "Position non autorisée ou trop ancienne. Je n’invente pas de parcours." }
         let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = "parc"
+        request.naturalLanguageQuery = query
         request.region = MKCoordinateRegion(center: location.coordinate, latitudinalMeters: 2500, longitudinalMeters: 2500)
         do {
             let response = try await MKLocalSearch(request: request).start()
@@ -509,7 +526,7 @@ final class EdithLife: ObservableObject {
             pendingRestaurant = fitted.first?.name
             walkActive = !fitted.isEmpty
             if fitted.isEmpty && choices.isEmpty {
-                return "Aucun parc trouvé près de \(place ?? "ta position approximative"). Je n’invente pas d’itinéraire. Plans a reçu une position approximative."
+                return "Aucun lieu « \(query) » trouvé près de \(place ?? "ta position approximative"). Je n’invente pas d’itinéraire. Plans a reçu une position approximative."
             }
             return Self.spokenWalk(minutes: minutes, found: max(response.mapItems.count, choices.count), fitted: fitted)
         } catch {
@@ -631,7 +648,11 @@ final class EdithLife: ObservableObject {
     }
 
     func rememberPlace(_ name: String, day: String = "") -> String {
+        let askedRestaurant = name.isEmpty
         let place = name.isEmpty ? (pendingRestaurant ?? "") : name
+        if askedRestaurant, place.isEmpty || !["restaurant", "brasserie", "cafe", "bistro"].contains(where: { EdithDesk.normalize(place).contains($0) }) {
+            return "Nomme le restaurant à retenir. Le parcours proposé n’est pas une enseigne. Je n’invente pas le nom."
+        }
         guard !place.isEmpty else { return "Nomme le restaurant ou le lieu à retenir. Je n’invente pas l’enseigne." }
         if EdithLife.prive { return "Mode privé. Le lieu n’est pas enregistré." }
         let when = day.isEmpty ? "" : " pour \(day)"
