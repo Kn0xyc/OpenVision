@@ -41,6 +41,7 @@ final class EdithLife: ObservableObject {
     var savedAlbumHashes: Set<String> = []
     var albumMisses = 0
     var csvURL = URL.applicationSupportDirectory.appendingPathComponent("edith-v3/inventaire.csv")
+    var usedHalfFallback = false
 
     static var discret: Bool {
         get { UserDefaults.standard.bool(forKey: "edith.discret") }
@@ -115,7 +116,8 @@ final class EdithLife: ObservableObject {
         try? VNImageRequestHandler(data: data, options: [:]).perform([request])
         guard let image = UIImage(data: data), let cg = image.cgImage else { return [] }
         var boxes = (request.results?.first?.salientObjects ?? []).map(\.boundingBox)
-        if boxes.count < 2 {
+        let usedFallback = boxes.count < 2
+        if usedFallback {
             boxes = [
                 CGRect(x: 0, y: 0, width: 0.48, height: 1),
                 CGRect(x: 0.52, y: 0, width: 0.48, height: 1)
@@ -129,7 +131,7 @@ final class EdithLife: ObservableObject {
             let labels = await EdithDesk.categories(jpeg)
             let mid = box.midX
             let side = boxes.count == 2 ? (offset == 0 ? "gauche" : "droite") : (mid < 0.4 ? "gauche" : (mid > 0.6 ? "droite" : "centre"))
-            regions.append(EdithRegion(index: offset + 1, side: side, jpeg: jpeg, text: text, labels: labels))
+            regions.append(EdithRegion(index: offset + 1, side: side, jpeg: jpeg, text: text, labels: usedFallback ? (labels.isEmpty ? "moitié de vue, pas un objet isolé" : labels) : labels))
         }
         return regions
     }

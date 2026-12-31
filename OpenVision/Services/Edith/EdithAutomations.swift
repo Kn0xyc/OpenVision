@@ -7,6 +7,34 @@ struct EdithAutomation: Codable, Identifiable, Equatable {
     var steps: [String]
     var enabled = false
     var confirmed = false
+    var history: [String] = []
+    var maxRuns = 3
+    var runs = 0
+
+    init(id: UUID = UUID(), name: String, trigger: String, steps: [String], enabled: Bool = false, confirmed: Bool = false, history: [String] = [], maxRuns: Int = 3, runs: Int = 0) {
+        self.id = id
+        self.name = name
+        self.trigger = trigger
+        self.steps = steps
+        self.enabled = enabled
+        self.confirmed = confirmed
+        self.history = history
+        self.maxRuns = maxRuns
+        self.runs = runs
+    }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        id = try box.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try box.decode(String.self, forKey: .name)
+        trigger = try box.decode(String.self, forKey: .trigger)
+        steps = try box.decode([String].self, forKey: .steps)
+        enabled = try box.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        confirmed = try box.decodeIfPresent(Bool.self, forKey: .confirmed) ?? false
+        history = try box.decodeIfPresent([String].self, forKey: .history) ?? []
+        maxRuns = try box.decodeIfPresent(Int.self, forKey: .maxRuns) ?? 3
+        runs = try box.decodeIfPresent(Int.self, forKey: .runs) ?? 0
+    }
 }
 
 @MainActor
@@ -83,10 +111,32 @@ final class EdithAutomations: ObservableObject {
         pending.confirmed = true
         pending.enabled = true
         items.removeAll { $0.trigger == pending.trigger }
+        pending.history.append("activée")
         items.append(pending)
         persist()
         self.pending = nil
         return "Automatisation « \(pending.name) » activée. Elle n’exécute que les étapes locales validées."
+    }
+
+    func rename(_ from: String, to: String) -> String {
+        let key = EdithDesk.normalize(from)
+        let name = to.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let index = items.firstIndex(where: { $0.name.contains(key) || $0.trigger.contains(key) }) else {
+            return "Automatisation introuvable."
+        }
+        items[index].name = name
+        items[index].history.append("renommée")
+        persist()
+        return "Automatisation renommée en « \(name) »."
+    }
+
+    func noteRun(_ trigger: String) -> Bool {
+        guard let index = items.firstIndex(where: { $0.trigger == trigger && $0.enabled }) else { return false }
+        if items[index].runs >= items[index].maxRuns { return false }
+        items[index].runs += 1
+        items[index].history.append("exécutée")
+        persist()
+        return true
     }
 
     func match(_ key: String) -> EdithAutomation? {

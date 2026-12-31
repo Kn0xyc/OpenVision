@@ -430,8 +430,10 @@ extension VoiceAgentViewModel {
                 return true
             }
         }
-        if key.contains("compare") && (key.contains("hier") || key.contains("celui d hier") || key.contains("a celui d hier")) {
-            speakResponse(EdithLife.shared.compareYesterday(current: EdithLife.shared.kept?.text ?? EdithDesk.shared.lastRead))
+        if key.contains("compare") && (key.contains("hier") || key.contains("celui d hier") || key.contains("a celui d hier") || key.contains("le a celui")) {
+            let selectedText = EdithLife.shared.regions.indices.contains(EdithLife.shared.selected) ? EdithLife.shared.regions[EdithLife.shared.selected].text : ""
+            let current = EdithLife.shared.kept?.text ?? (selectedText.isEmpty ? EdithDesk.shared.lastRead : selectedText)
+            speakResponse(EdithLife.shared.compareYesterday(current: current))
             return true
         }
         if key.contains("compare") && key.contains("hier") {
@@ -494,10 +496,12 @@ extension VoiceAgentViewModel {
             EdithLife.shared.sourceJPEG = image
             EdithLife.shared.regions = await EdithLife.split(image)
             EdithLife.shared.selected = 0
-            speakResponse("Vue locale. " + EdithLife.shared.spokenRegions() + " Dis « Celui de droite » ou « Le deuxième ».")
+            EdithLife.shared.usedHalfFallback = EdithLife.shared.regions.contains { $0.labels.contains("moitié de vue") }
+            let warn = EdithLife.shared.usedHalfFallback ? " Je n’ai pas isolé deux objets. Les zones gauche et droite sont un découpage, pas une identification. Reprends une photo seulement si tu veux un autre angle." : ""
+            speakResponse("Vue locale. " + EdithLife.shared.spokenRegions() + warn + " Dis « Celui de droite » ou « Le deuxième ».")
             return true
         }
-        if ["celui de droite", "celui de gauche", "le deuxieme", "le premier", "et celui de droite"].contains(key) {
+        if ["celui de droite", "celui de gauche", "le deuxieme", "le premier", "et celui de droite", "et celui de gauche"].contains(key) {
             if EdithLife.shared.regions.isEmpty { return false }
             guard let region = EdithLife.shared.select(key) else {
                 speakResponse("Plusieurs régions de ce côté. Dis « Le premier » ou « Le deuxième ». " + EdithLife.shared.spokenRegions())

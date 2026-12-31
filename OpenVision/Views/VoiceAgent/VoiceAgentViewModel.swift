@@ -3494,7 +3494,17 @@ extension VoiceAgentViewModel {
             speakResponse(EdithAutomations.shared.remove(name.isEmpty ? original : name))
             return true
         }
+        if key.hasPrefix("renomme l automatisation ") {
+            let payload = EdithPhrase.payload(original: original, after: ["renomme l’automatisation ", "renomme l automatisation "])
+            let parts = payload.components(separatedBy: " en ")
+            speakResponse(parts.count == 2 ? EdithAutomations.shared.rename(parts[0], to: parts[1]) : "Dis l’ancien nom puis « en » puis le nouveau nom.")
+            return true
+        }
         guard !runningAutomation, let automation = EdithAutomations.shared.match(key) else { return false }
+        guard EdithAutomations.shared.noteRun(automation.trigger) else {
+            speakResponse("Limite de répétition atteinte pour « \(automation.name) ».")
+            return true
+        }
         runningAutomation = true
         defer { runningAutomation = false }
         speakResponse("Automatisation \(automation.name).")

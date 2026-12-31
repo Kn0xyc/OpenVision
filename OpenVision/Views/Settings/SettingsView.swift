@@ -5,6 +5,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @AppStorage("edith.rapports") private var rapportsVisuels = false
+    @AppStorage("edith.humour") private var humour = 20
+    @AppStorage("edith.initiative") private var initiative = 40
     // MARK: - Environment
 
     @EnvironmentObject var settingsManager: SettingsManager
@@ -74,6 +76,12 @@ struct SettingsView: View {
                     Toggle("Rapports visuels avec ChatGPT", isOn: $rapportsVisuels)
                     NavigationLink("Connexion à ChatGPT") { OpenAISettingsView() }
                     NavigationLink("Hermes sur llm-server") { HermesSettingsView() }
+                    Stepper("Initiative \(initiative)", value: $initiative, in: 0...100, step: 5)
+                    Stepper("Humour \(humour)", value: $humour, in: 0...100, step: 5)
+                    Button("Personnalité par défaut") {
+                        initiative = 40
+                        humour = 20
+                    }
                 } header: {
                     Text("Édith")
                 } footer: {

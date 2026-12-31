@@ -159,4 +159,20 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertEqual(EdithCatalog.days(in: "fais ma valise pour deux jours"), 2)
         XCTAssertEqual(EdithCatalog.days(in: "fais ma valise pour sept jours"), 7)
     }
+
+    func testRegistryHasVersionAndPermissionState() {
+        let action = EdithRegistry.action(for: "regarde moi ca")
+        XCTAssertEqual(action?.version, 1)
+        XCTAssertEqual(EdithRegistry.permissionState(granted: false).0, "permission refusée")
+        XCTAssertEqual(EdithRegistry.runningState(true), "en cours")
+    }
+
+    func testAutomationRenameAndDecodeKeepOldFiles() throws {
+        let old = """
+        [{"name":"range","trigger":"range ceci","steps":["lis l ecran"],"enabled":true,"confirmed":true}]
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode([EdithAutomation].self, from: old)
+        XCTAssertEqual(decoded.first?.maxRuns, 3)
+        XCTAssertEqual(decoded.first?.history, [])
+    }
 }

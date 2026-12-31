@@ -408,6 +408,17 @@ struct VoiceAgentView: View {
                 .fontWeight(.medium)
                 .foregroundColor(Theme.textPrimary)
 
+            if !EdithLife.shared.pendingAlbum.isEmpty {
+                Text("Album en aperçu : \(EdithLife.shared.pendingAlbum.count) photo(s), non publié")
+                    .font(.caption)
+                    .foregroundColor(Theme.textSecondary)
+            }
+            if viewModel.agentState == .idle {
+                Text("Touchez l’orbe pour reprendre quand le micro ne peut pas entendre.")
+                    .font(.caption)
+                    .foregroundColor(Theme.textSecondary)
+            }
+
             // Tool status
             if let tool = viewModel.currentToolName, viewModel.agentState == .toolRunning {
                 ToolStatusView(toolName: tool, isRunning: true)

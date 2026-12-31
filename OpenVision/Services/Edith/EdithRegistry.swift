@@ -12,6 +12,13 @@ struct EdithAction: Identifiable, Equatable {
     let examples: [String]
     let usage: String
     let risk: EdithRisk
+    var version: Int = 1
+    var domain: String = "local"
+    var parameters: [String] = []
+    var capabilities: [String] = []
+    var lockScreen: String = "état public seulement"
+    var timeoutSeconds: Int = 20
+    var cancellable: Bool = true
     var voiceToggle: Bool { risk != .privacy }
 
     func matches(_ key: String) -> Bool { aliases.contains(key) }
@@ -103,7 +110,25 @@ enum EdithRegistry {
         if EdithPrivacy.offline && (action.plugin.hasPrefix("relay.") || action.id.contains("weather") || action.id.contains("web")) {
             return ("hors connexion", "Le mode sans réseau est actif.")
         }
+        if action.id.hasPrefix("life.walk") && EdithPrivacy.offline {
+            return ("hors connexion", "La balade Plans est bloquée hors réseau.")
+        }
+        if action.plugin == "tesla" && !EdithPlugins.shared.tesla {
+            return ("désactivé", "Tesla est coupé.")
+        }
+        if action.id.contains("music") {
+            return ("incompatible", "Shazam n’est pas exposé depuis Édith.")
+        }
         return ("prêt", "Disponible selon les autorisations déjà accordées.")
+    }
+
+    @MainActor
+    static func runningState(_ busy: Bool) -> String {
+        busy ? "en cours" : "prêt"
+    }
+
+    static func permissionState(granted: Bool) -> (String, String) {
+        granted ? ("prêt", "Permission déjà accordée.") : ("permission refusée", "L’autorisation iOS manque. Le plugin voisin ne l’accorde pas.")
     }
 
     @MainActor
