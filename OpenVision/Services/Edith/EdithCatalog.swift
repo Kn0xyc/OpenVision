@@ -121,7 +121,10 @@ final class EdithCatalog: ObservableObject {
     func rememberPrice(_ text: String) -> String {
         let spoken = Self.priceRead(text)
         guard spoken.hasPrefix("Prix lu") else { return spoken }
-        let line = "\(Date().formatted(date: .numeric, time: .omitted)) · \(spoken)"
+        let month = DateFormatter()
+        month.locale = Locale(identifier: "fr_FR")
+        month.dateFormat = "LLLL"
+        let line = "\(Date().formatted(date: .numeric, time: .omitted)) · \(month.string(from: Date())) · \(spoken)"
         priceNotes.insert(line, at: 0)
         if priceNotes.count > 20 { priceNotes = Array(priceNotes.prefix(20)) }
         UserDefaults.standard.set(priceNotes, forKey: "edith.prices")

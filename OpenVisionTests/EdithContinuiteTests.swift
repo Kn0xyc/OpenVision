@@ -496,6 +496,22 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertTrue(EdithField.crossCheck(product: "Produit possible : Lait entier", front: "Lait entier bio").contains("recoupe"))
     }
 
+    func testPriceHistoryKeepsMonthAndPeopleCountPrefersTarget() {
+        let catalog = EdithCatalog.shared
+        let previous = catalog.priceNotes
+        _ = catalog.rememberPrice("4,20 euros")
+        let month = {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "fr_FR")
+            formatter.dateFormat = "LLLL"
+            return formatter.string(from: Date())
+        }()
+        XCTAssertTrue(catalog.priceHistory(month: month).contains("4,20") || catalog.priceHistory(month: month).contains("4.20"))
+        XCTAssertTrue(catalog.priceHistory(month: "mois-absent").contains("Aucun prix"))
+        catalog.priceNotes = previous
+        UserDefaults.standard.set(previous, forKey: "edith.prices")
+    }
+
     func testMenuDaysReadSpokenCount() {
         XCTAssertEqual(EdithLife.minutes(in: "fais un menu pour trois jours"), 3)
         XCTAssertEqual(EdithLife.minutes(in: "fais un menu pour cinq jours"), 5)

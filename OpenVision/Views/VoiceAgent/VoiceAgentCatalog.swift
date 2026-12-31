@@ -380,7 +380,8 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("prix de septembre") || key.contains("prix de ") {
-            let month = key.contains("septembre") ? "septembre" : ""
+            let months = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre"]
+            let month = months.first(where: { key.contains($0) }) ?? ""
             speakResponse(EdithCatalog.shared.priceHistory(month: month))
             return true
         }
