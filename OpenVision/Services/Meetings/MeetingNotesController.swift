@@ -259,6 +259,21 @@ final class MeetingNotesController: ObservableObject {
 
     // MARK: - Transcript
 
+    func markLastMine() -> String {
+        if var current = meeting, !current.segments.isEmpty {
+            current.segments[current.segments.count - 1].speaker = "moi"
+            meeting = current
+            store.save(current)
+            return "Dernière ligne marquée comme tienne seulement. Les autres lignes restent inchangées."
+        }
+        if var saved = store.meetings.first, !saved.segments.isEmpty {
+            saved.segments[saved.segments.count - 1].speaker = "moi"
+            store.update(saved)
+            return "Dernière ligne de la réunion conservée marquée comme tienne seulement."
+        }
+        return "Aucune ligne de réunion à corriger."
+    }
+
     private func handleFinal(_ text: String) {
         guard var meeting else { return }
         // Anything finished after the stop phrase's own segment was said after "stop taking

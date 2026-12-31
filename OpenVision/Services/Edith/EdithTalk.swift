@@ -14,7 +14,9 @@ final class EdithTalk: ObservableObject {
     var lastIncoming = ""
     var pendingDecision: [String] = []
     var pendingCall: String?
+    var pendingPhones: [String] = []
     var pendingMessage: String?
+    var pendingTimers: [(Int, String)] = []
     var telepromptIndex = 0
 
     func startPair(_ phrase: String) -> String? {
@@ -33,7 +35,9 @@ final class EdithTalk: ObservableObject {
         interpreting = false
         incomingOnly = false
         pendingCall = nil
+        pendingPhones = []
         pendingMessage = nil
+        pendingTimers = []
         return "Interprète arrêté."
     }
 

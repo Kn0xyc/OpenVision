@@ -36,21 +36,22 @@ enum EdithGuide {
         let wantsAcompte = key.contains("acompte")
         var hits: [String] = []
         for (page, text) in pages {
-            for line in text.components(separatedBy: .newlines) {
+            for (lineIndex, line) in text.components(separatedBy: .newlines).enumerated() {
                 let folded = EdithDesk.normalize(line)
                 let date = folded.range(of: #"\b\d{1,2}[ /.-]\d{1,2}[ /.-]\d{2,4}\b"#, options: .regularExpression) != nil
                     || folded.contains("date limite") || folded.contains("a consommer")
                 let ttc = folded.contains("ttc") || (folded.contains("total") && !folded.contains("ht") && !folded.contains("acompte"))
                 let ht = folded.contains(" ht") || folded.contains("hors taxe") || folded.hasSuffix(" ht")
                 let acompte = folded.contains("acompte")
-                if wantsDate && date { hits.append("Page \(page) : \(line.trimmingCharacters(in: .whitespaces))") }
-                else if wantsTTC && ttc && !ht && !acompte { hits.append("Page \(page) : \(line.trimmingCharacters(in: .whitespaces))") }
-                else if wantsHT && ht { hits.append("Page \(page) : \(line.trimmingCharacters(in: .whitespaces))") }
-                else if wantsAcompte && acompte { hits.append("Page \(page) : \(line.trimmingCharacters(in: .whitespaces))") }
+                let cite = "Page \(page), ligne \(lineIndex + 1) : \(line.trimmingCharacters(in: .whitespaces))"
+                if wantsDate && date { hits.append(cite) }
+                else if wantsTTC && ttc && !ht && !acompte { hits.append(cite) }
+                else if wantsHT && ht { hits.append(cite) }
+                else if wantsAcompte && acompte { hits.append(cite) }
                 else if !wantsDate && !wantsTTC && !wantsHT && !wantsAcompte {
                     let terms = key.split(separator: " ").map(String.init).filter { $0.count > 2 }
                     if terms.contains(where: { folded.contains($0) }) {
-                        hits.append("Page \(page) : \(line.trimmingCharacters(in: .whitespaces))")
+                        hits.append(cite)
                     }
                 }
             }

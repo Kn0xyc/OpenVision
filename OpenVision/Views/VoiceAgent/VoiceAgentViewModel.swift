@@ -88,6 +88,7 @@ final class VoiceAgentViewModel: ObservableObject {
     @Published var captionOriginal = ""
     @Published var captionTranslated = ""
     var complementTasks: [Task<Void, Never>] = []
+    private var runningAutomation = false
     @Published var isRecording = false
     /// Transient status shown after a recording finishes ("Saved to Photos" / a failure). Auto-clears.
     @Published var recordingStatus: String?
@@ -1158,7 +1159,7 @@ final class VoiceAgentViewModel: ObservableObject {
         setReport(text, images: reportWithPhotos ? facts.map(\.jpeg) : [])
         afficherRapport = true
         let oral = EdithReport.oral(text)
-        speakResponse(spokenPrefix + (oral.isEmpty ? String(text.prefix(280)) : oral) + " Dis « Lis le rapport » pour le détail.")
+        speakResponse(spokenPrefix + (oral.isEmpty ? String(text.prefix(280)) : oral) + " Dis « Lis le rapport » pour le détail. Rapport prêt. Dis si tu veux le classer.")
     }
 
     private func sendCommand(_ command: String) async {
@@ -3359,16 +3360,20 @@ extension VoiceAgentViewModel {
             speakResponse(EdithRegistry.usage(for: query.isEmpty ? command : query))
             return true
         }
+        if ["que peux tu faire sans reseau", "quels plugins fonctionnent sans connexion", "plugins hors ligne", "plugins sans connexion"].contains(key) {
+            speakResponse(EdithRegistry.offlinePluginsSpoken())
+            return true
+        }
+        if ["pourquoi c est indisponible", "pourquoi indisponible"].contains(key) {
+            speakResponse(EdithRegistry.whyUnavailable())
+            return true
+        }
         if ["que peux tu faire", "aide", "affiche les commandes", "quelles commandes"].contains(key) {
             speakResponse(EdithRegistry.helpText())
             return true
         }
         if ["quels plugins sont actifs", "plugins actifs", "etat des plugins"].contains(key) {
             speakResponse(EdithRegistry.pluginsSpoken())
-            return true
-        }
-        if ["quels plugins fonctionnent sans connexion", "plugins hors ligne", "plugins sans connexion"].contains(key) {
-            speakResponse(EdithRegistry.offlinePluginsSpoken())
             return true
         }
         if ["annule", "annule ca", "laisse tomber"].contains(key) {
@@ -3448,7 +3453,50 @@ extension VoiceAgentViewModel {
         if await handleScan(key, command: command) { return true }
         if await handleAssist(key, original: prepared.original) { return true }
         if await handleComplement(key, original: prepared.original) { return true }
+        if await handleAutomation(key, original: prepared.original) { return true }
         return false
+    }
+
+    private func handleAutomation(_ key: String, original: String) async -> Bool {
+        if ["liste les automatisations", "quelles automatisations"].contains(key) {
+            speakResponse(EdithAutomations.shared.spokenList())
+            return true
+        }
+        if key.hasPrefix("quand je dis ") {
+            speakResponse(EdithAutomations.shared.propose(from: original) ?? "Automatisation non comprise.")
+            return true
+        }
+        if ["simule l automatisation", "simule l'automatisation"].contains(key) {
+            speakResponse(EdithAutomations.shared.simulate())
+            return true
+        }
+        if ["je confirme l automatisation", "je confirme l'automatisation"].contains(key) {
+            speakResponse(EdithAutomations.shared.confirm())
+            return true
+        }
+        if key.hasPrefix("suspends l automatisation ") || key.hasPrefix("suspend l automatisation ") {
+            let name = EdithPhrase.payload(original: original, after: ["suspends l’automatisation ", "suspends l automatisation ", "suspend l’automatisation "])
+            speakResponse(EdithAutomations.shared.suspend(name.isEmpty ? original : name))
+            return true
+        }
+        if key.hasPrefix("supprime l automatisation ") {
+            let name = EdithPhrase.payload(original: original, after: ["supprime l’automatisation ", "supprime l automatisation "])
+            speakResponse(EdithAutomations.shared.remove(name.isEmpty ? original : name))
+            return true
+        }
+        guard !runningAutomation, let automation = EdithAutomations.shared.match(key) else { return false }
+        runningAutomation = true
+        defer { runningAutomation = false }
+        speakResponse("Automatisation \(automation.name).")
+        for step in automation.steps {
+            let prepared = EdithPhrase.prepare(step)
+            if await handleRegistry(step, prepared: prepared) { continue }
+            if await handleScan(prepared.key, command: step) { continue }
+            if await handleAssist(prepared.key, original: step) { continue }
+            if await handleComplement(prepared.key, original: step) { continue }
+            speakResponse("Étape non exécutée localement : \(step).")
+        }
+        return true
     }
 
     private func handleScan(_ key: String, command: String) async -> Bool {
@@ -3504,7 +3552,7 @@ extension VoiceAgentViewModel {
                 scan.pages[index] = text
                 if scan.images.indices.contains(index) { scan.images[index] = facts.jpeg }
                 scan.pendingReplace = false
-                speakResponse("Page \(index + 1) remplacée.")
+                speakResponse("Page \(index + 1) remplacée. " + String(text.prefix(220)))
                 return true
             }
             if scan.pages.contains(text) {

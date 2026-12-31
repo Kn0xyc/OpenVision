@@ -19,11 +19,28 @@ extension VoiceAgentViewModel {
         guard talk.interpreting, !talk.incomingOnly else { return false }
         let key = prepared.key
         if key.hasPrefix("arrete") || key.hasPrefix("termine") || ["annule", "coupe le micro"].contains(key) { return false }
+        let spoken = EdithDesk.normalize(lastSpeech)
+        if !spoken.isEmpty, spoken == key || (key.count > 12 && spoken.contains(key)) {
+            speakResponse("Je ne retraduis pas ma propre voix.")
+            return true
+        }
         speakResponse(await talk.translateTurn(command))
         return true
     }
 
     func handleComplement(_ key: String, original: String) async -> Bool {
+        if !EdithTalk.shared.pendingPhones.isEmpty, key != "je confirme l appel" {
+            if let chosen = choosePhone(key) {
+                EdithTalk.shared.pendingCall = chosen
+                EdithTalk.shared.pendingPhones = []
+                speakResponse("Numéro retenu : \(chosen). Relis-le, puis dis « Je confirme l’appel ». Aucun appel n’est lancé tout seul.")
+                return true
+            }
+            if key.contains("numero") || key.contains("premier") || key.contains("deuxieme") || key.filter(\.isNumber).count >= 4 {
+                speakResponse("Dis le premier, le deuxième, ou répète le numéro. Aucun appel n’est lancé.")
+                return true
+            }
+        }
         if await handleTalk(key, original: original) { return true }
         if await handleMemory(key, original: original) { return true }
         if await handleInspectPlus(key, original: original) { return true }
@@ -33,6 +50,14 @@ extension VoiceAgentViewModel {
     }
 
     private func handleGuide(_ key: String, original: String) async -> Bool {
+        if !EdithTalk.shared.pendingPhones.isEmpty, key != "je confirme l appel" {
+            if let chosen = choosePhone(key) {
+                EdithTalk.shared.pendingCall = chosen
+                EdithTalk.shared.pendingPhones = []
+                speakResponse("Numéro retenu : \(chosen). Relis-le, puis dis « Je confirme l’appel ». Aucun appel n’est lancé tout seul.")
+                return true
+            }
+        }
         if ["guide moi pour lire cet ecran", "guide moi pour lire", "cadre cet ecran"].contains(key) {
             guard let image = await currentOrShare() else { speakResponse("Aucune vue pour guider le cadrage."); return true }
             let quality = EdithQuality.assess(image)
@@ -96,7 +121,8 @@ extension VoiceAgentViewModel {
             if numbers.isEmpty { speakResponse("Aucun numéro lisible."); return true }
             if numbers.count > 1 {
                 EdithTalk.shared.pendingCall = nil
-                speakResponse("Plusieurs numéros : " + numbers.joined(separator: " ; ") + ". Dis le numéro à préparer.")
+                EdithTalk.shared.pendingPhones = numbers
+                speakResponse("Plusieurs numéros : " + numbers.enumerated().map { "\($0.offset + 1), \($0.element)" }.joined(separator: " ; ") + ". Dis le premier, le deuxième, ou répète le numéro.")
                 return true
             }
             EdithTalk.shared.pendingCall = numbers[0]
@@ -145,7 +171,7 @@ extension VoiceAgentViewModel {
         if ["retiens ce qui est sur ce bureau", "inventaire visuel", "memorise cette vue"].contains(key) {
             guard let image = await detailedFrame() else { speakResponse("Aucune vue."); return true }
             let facts = await EdithQuality.facts(image)
-            let objects = facts.labels.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            let objects = EdithMemory.inventoryObjects(labels: facts.labels, text: facts.text)
             let place = await placeHint()
             do {
                 try EdithMemory.shared.rememberSighting(place: place, objects: objects, text: facts.text, jpeg: EdithDesk.jpeg(facts.jpeg, edge: 800))
@@ -166,11 +192,16 @@ extension VoiceAgentViewModel {
         if key.hasPrefix("apprends a reconnaitre") || key.hasPrefix("ajoute un angle") {
             let name = EdithPhrase.payload(original: original, after: ["apprends à reconnaître ", "apprends a reconnaitre ", "ajoute un angle de ", "ajoute un angle "])
             guard !name.isEmpty else { speakResponse("Nomme l’objet personnel."); return true }
-            guard let image = await detailedFrame(), let print = await EdithDesk.visualIndex(image) else {
+            guard let image = await detailedFrame() else {
                 speakResponse("Empreinte visuelle indisponible.")
                 return true
             }
-            do { speakResponse(try EdithMemory.shared.learn(name: name, jpeg: image, print: print)) }
+            let focused = EdithMemory.salientJPEG(image)
+            guard let print = await EdithDesk.visualIndex(focused) else {
+                speakResponse("Empreinte visuelle indisponible.")
+                return true
+            }
+            do { speakResponse(try EdithMemory.shared.learn(name: name, jpeg: focused, print: print)) }
             catch { speakResponse("Objet non enregistré.") }
             return true
         }
@@ -180,7 +211,12 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.hasPrefix("est ce ma ") || key.hasPrefix("retrouve ma ") || key.hasPrefix("est ce mon ") {
-            guard let image = await detailedFrame(), let print = await EdithDesk.visualIndex(image) else {
+            guard let image = await detailedFrame() else {
+                speakResponse("Aucune vue comparable.")
+                return true
+            }
+            let focused = EdithMemory.salientJPEG(image)
+            guard let print = await EdithDesk.visualIndex(focused) else {
                 speakResponse("Aucune vue comparable.")
                 return true
             }
@@ -205,21 +241,26 @@ extension VoiceAgentViewModel {
             parts.minute = 0
             let date = Calendar.current.date(from: parts) ?? Date().addingTimeInterval(3600)
             do {
-                try EdithMemory.shared.saveReminder(text: "Photo Édith", jpeg: image, date: date)
+                let label = original.trimmingCharacters(in: .whitespacesAndNewlines)
+                try EdithMemory.shared.saveReminder(text: label.isEmpty ? "Photo Édith" : label, jpeg: image, date: date)
                 let content = UNMutableNotificationContent()
                 content.title = "Édith"
                 content.body = "Rappel photo. Ouvre Édith et dis « Montre la photo du rappel »."
                 content.userInfo = ["edith.photoReminder": true]
                 let trigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date), repeats: false)
-                try await UNUserNotificationCenter.current().add(.init(identifier: "edith.photo.reminder", content: content, trigger: trigger))
-                speakResponse("Rappel photo enregistré pour \(hour) heures. La photo reste sur l’iPhone.")
+                try await UNUserNotificationCenter.current().add(.init(identifier: "edith.photo.reminder.\(UUID().uuidString)", content: content, trigger: trigger))
+                speakResponse("Rappel photo enregistré pour \(hour) heures. La photo reste sur l’iPhone. \(EdithMemory.shared.photoReminders.count) rappel(s) conservé(s).")
             } catch {
                 speakResponse("Rappel photo impossible.")
             }
             return true
         }
+        if ["liste les rappels photo", "quels rappels photo"].contains(key) {
+            speakResponse(EdithMemory.shared.spokenReminders())
+            return true
+        }
         if ["montre la photo du rappel", "ouvre le rappel photo"].contains(key) {
-            guard let reminder = EdithMemory.shared.photoReminder else { speakResponse("Aucun rappel photo conservé."); return true }
+            guard let reminder = EdithMemory.shared.reminder(matching: original) ?? EdithMemory.shared.photoReminder else { speakResponse("Aucun rappel photo conservé."); return true }
             lastFacts = [await EdithQuality.facts(reminder.jpeg)]
             speakResponse("Photo du rappel du \(reminder.date.formatted(date: .numeric, time: .shortened)). " + String((lastFacts.last?.text ?? "").prefix(160)))
             return true
@@ -258,7 +299,7 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("cette phrase etait de moi") {
-            speakResponse("Ligne marquée comme tienne seulement. Les autres lignes ne sont pas réattribuées. Aucune personne n’est identifiée automatiquement.")
+            speakResponse(meetingNotes.markLastMine() + " Aucune personne n’est identifiée automatiquement.")
             return true
         }
         if key.contains("qu ai je promis") {
@@ -397,6 +438,28 @@ extension VoiceAgentViewModel {
     }
 
     private func handleDaily(_ key: String, original: String) async -> Bool {
+        if key.hasPrefix("lance ") && (key.contains("minute") || key.contains("minuteur")) {
+            guard let minutes = timerMinutes(in: key) else {
+                speakResponse("Précise la durée en minutes.")
+                return true
+            }
+            let label = timerLabel(in: original)
+            EdithTalk.shared.pendingTimers.append((minutes, label))
+            speakResponse("Proposition : minuteur \(label) de \(minutes) minutes. Dis « Je confirme le minuteur ». Deux minuteurs nommés peuvent coexister.")
+            return true
+        }
+        if key == "je confirme le minuteur" {
+            guard let pending = EdithTalk.shared.pendingTimers.last else {
+                speakResponse("Aucun minuteur en attente.")
+                return true
+            }
+            EdithTalk.shared.pendingTimers.removeLast()
+            let result = (try? await TimerTool().execute(args: ["seconds": pending.0 * 60, "label": pending.1])) ?? ""
+            speakResponse(result.lowercased().contains("timer set") || result.lowercased().contains("noted")
+                ? "Minuteur \(pending.1) créé pour \(pending.0) minutes. Notification locale seulement."
+                : "Minuteur non créé. Vérifie les notifications.")
+            return true
+        }
         if key.hasPrefix("ajoute ") && key.contains("courses") {
             let item = EdithPhrase.payload(original: original, after: ["ajoute ", "Ajoute "]).replacingOccurrences(of: "à ma liste de courses", with: "").replacingOccurrences(of: "a ma liste de courses", with: "")
             speakResponse("Proposition : ajouter « \(item.trimmingCharacters(in: .whitespaces)) ». Dis « Je confirme l’ajout ».")
@@ -471,6 +534,23 @@ extension VoiceAgentViewModel {
         return false
     }
 
+    private func timerMinutes(in key: String) -> Int? {
+        if let match = key.range(of: #"\d+"#, options: .regularExpression), let value = Int(key[match]), (1...180).contains(value) {
+            return value
+        }
+        let words = [("douze", 12), ("quinze", 15), ("vingt", 20), ("dix", 10), ("neuf", 9), ("huit", 8), ("sept", 7), ("six", 6), ("cinq", 5), ("quatre", 4), ("trois", 3), ("deux", 2), ("une", 1)]
+        for (word, value) in words where key.contains(word) { return value }
+        return nil
+    }
+
+    private func timerLabel(in original: String) -> String {
+        let key = EdithDesk.normalize(original)
+        if let range = key.range(of: " pour ") {
+            return String(key[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+        }
+        return "cuisine"
+    }
+
     private func currentOrShare() async -> Data? {
         if let share = EdithShare.shared.jpeg, EdithShare.shared.receivedAt.map({ Date().timeIntervalSince($0) < 600 }) == true {
             return share
@@ -532,14 +612,23 @@ extension VoiceAgentViewModel {
 
     private func startConditionWatch(_ phrase: String) {
         cancelComplement()
-        speakResponse("Surveillance conditionnelle démarrée. Je préviendrai une fois si la condition apparaît. Dis « Arrête la surveillance ».")
+        speakResponse("Surveillance conditionnelle démarrée. Je confirmerai deux observations avant d’alerter. Une coupure du flux l’invalide. Dis « Arrête la surveillance ».")
         let needle = EdithDesk.normalize(phrase)
         let task = Task { [weak self] in
+            var hits = 0
             while let self, !Task.isCancelled, self.isSessionActive {
+                if !self.glassesManager.isStreaming {
+                    self.speakResponse("Flux perdu. La surveillance est invalidée. Relance-la si tu veux continuer.")
+                    return
+                }
                 if let frame = await self.detailedFrame() {
                     let text = EdithDesk.normalize(await EdithField.screenText(frame) + " " + EdithField.colorName(frame))
-                    if (needle.contains("orange") && text.contains("orange")) || (needle.contains("rouge") && text.contains("rouge")) {
-                        self.speakResponse("Condition observée localement. Vérifie sur place.")
+                    let matched = (needle.contains("orange") && text.contains("orange"))
+                        || (needle.contains("rouge") && text.contains("rouge"))
+                        || (needle.contains("vert") && text.contains("vert"))
+                    hits = matched ? hits + 1 : 0
+                    if hits >= 2 {
+                        self.speakResponse("Condition observée deux fois localement. Vérifie sur place. Ce n’est pas une alarme de sécurité.")
                         return
                     }
                 }
@@ -554,7 +643,8 @@ extension VoiceAgentViewModel {
             var last = ""
             while let self, !Task.isCancelled, EdithTalk.shared.incomingOnly {
                 let heard = self.meetingNotes.lastHeard
-                if !heard.isEmpty, heard != last {
+                let own = EdithDesk.normalize(self.lastSpeech)
+                if !heard.isEmpty, heard != last, EdithDesk.normalize(heard) != own {
                     last = heard
                     let detected = EdithTalk.detectedLanguage(heard)
                     let translated: String
@@ -585,7 +675,19 @@ extension VoiceAgentViewModel {
     }
 
     private func placeHint() async -> String {
-        "lieu non précisé"
+        if EdithPrivacy.offline { return "lieu non précisé" }
+        let (_, place) = await LocationHelper.shared.currentPlace()
+        if let place, !place.isEmpty { return place }
+        return "lieu non précisé"
+    }
+
+    private func choosePhone(_ key: String) -> String? {
+        let pending = EdithTalk.shared.pendingPhones
+        if key.contains("premier") { return pending.first }
+        if key.contains("deuxieme") || key.contains("second") { return pending.dropFirst().first }
+        let digits = key.filter(\.isNumber)
+        guard digits.count >= 8 else { return nil }
+        return pending.first { $0.filter(\.isNumber) == digits || $0.filter(\.isNumber).hasSuffix(digits) }
     }
 
     private func journalLookup(_ query: String) -> String {

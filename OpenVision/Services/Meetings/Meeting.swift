@@ -20,6 +20,8 @@ struct Meeting: Codable, Identifiable, Equatable {
         /// Seconds from the start of the meeting.
         var offset: TimeInterval
         var text: String
+        /// Correction volontaire, jamais une identification automatique.
+        var speaker: String? = nil
     }
 
     var id = UUID()
@@ -48,7 +50,12 @@ struct Meeting: Codable, Identifiable, Equatable {
     }
 
     /// The whole transcript as plain text, one segment per line.
-    var transcript: String { segments.map(\.text).joined(separator: "\n") }
+    var transcript: String {
+        segments.map { segment in
+            if let speaker = segment.speaker, !speaker.isEmpty { return "[\(speaker)] \(segment.text)" }
+            return segment.text
+        }.joined(separator: "\n")
+    }
 
     /// Transcript with [mm:ss] stamps, for sharing and for the model.
     var timestampedTranscript: String {

@@ -60,7 +60,7 @@ final class EdithScan {
             let folded = EdithDesk.normalize(page)
             if terms.isEmpty || terms.contains(where: { folded.contains($0) }) {
                 cursor = index
-                return "Page \(index + 1). " + excerpt(page, matching: terms)
+                return "Page \(index + 1), " + excerpt(page, matching: terms)
             }
         }
         return "Je ne trouve pas ce passage dans les pages scannées. Je n’invente pas le texte."
@@ -72,8 +72,8 @@ final class EdithScan {
 
     private func excerpt(_ page: String, matching terms: [String]) -> String {
         let lines = page.components(separatedBy: .newlines)
-        if let line = lines.first(where: { line in terms.contains { EdithDesk.normalize(line).contains($0) } }) {
-            return line
+        if let (index, line) = lines.enumerated().first(where: { _, line in terms.contains { EdithDesk.normalize(line).contains($0) } }) {
+            return "ligne \(index + 1) : \(line)"
         }
         return String(page.prefix(280))
     }

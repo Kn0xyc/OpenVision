@@ -8,6 +8,20 @@ final class EdithInspect: ObservableObject {
     var slots: [String: Data] = [:]
     var pendingBranch: String?
     var evidenceMode = false
+    private let file = URL.applicationSupportDirectory.appendingPathComponent("edith-v3/inspect.json")
+
+    private struct Archive: Codable {
+        var names: [String]
+        var images: [Data]
+        var evidenceMode: Bool
+    }
+
+    init() {
+        guard let data = try? Data(contentsOf: file),
+              let saved = try? JSONDecoder().decode(Archive.self, from: data) else { return }
+        evidenceMode = saved.evidenceMode
+        for (name, image) in zip(saved.names, saved.images) { slots[name] = image }
+    }
 
     func missing() -> [String] {
         Self.required.filter { slots[$0] == nil }
@@ -15,6 +29,7 @@ final class EdithInspect: ObservableObject {
 
     func spokenMissing() -> String {
         evidenceMode = true
+        persist()
         let left = missing()
         if left.isEmpty { return "Les quatre vues obligatoires sont présentes : plaque, ensemble, détail et référence." }
         return "Photos manquantes : " + left.joined(separator: ", ") + ". L’inspection n’est pas complète."
@@ -25,6 +40,7 @@ final class EdithInspect: ObservableObject {
         let key = Self.required.first { EdithDesk.normalize(name).contains(EdithDesk.normalize($0)) }
         guard let key else { return "Précise plaque, ensemble, détail ou référence." }
         slots[key] = jpeg
+        persist()
         return "Vue \(key) enregistrée. " + spokenMissing()
     }
 
@@ -34,6 +50,13 @@ final class EdithInspect: ObservableObject {
         slots = [:]
         pendingBranch = nil
         evidenceMode = false
+        persist()
+    }
+
+    private func persist() {
+        let archive = Archive(names: Array(slots.keys), images: Array(slots.values), evidenceMode: evidenceMode)
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(archive).write(to: file, options: [.atomic, .completeFileProtection])
     }
 
     func branch(from reading: String, steps: [String]) -> String {

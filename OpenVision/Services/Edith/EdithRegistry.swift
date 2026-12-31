@@ -58,6 +58,14 @@ enum EdithRegistry {
     }
 
     @MainActor
+    static func whyUnavailable() -> String {
+        if EdithPrivacy.offline {
+            return "Le mode sans réseau est actif. Les fonctions distantes sont refusées. Dictée, OCR, mémoire locale et aide restent disponibles. Dis « Quitte le mode sans réseau » pour rétablir les services distants déjà autorisés."
+        }
+        return "Dis le nom de la fonction. Je vérifie le plugin, le consentement, les lunettes ou l’autorisation réelle. Je n’invente pas une disponibilité."
+    }
+
+    @MainActor
     static func offlinePluginsSpoken() -> String {
         let local = available().filter { $0.plugin.hasPrefix("local.") || $0.plugin == "local.help" }
         let names = Array(Set(local.map(\.title))).sorted()
@@ -121,9 +129,13 @@ enum EdithRegistry {
               aliases: ["comment utiliser"], examples: ["Comment utiliser le scan ?"],
               usage: "Explique une commande. Ajoute le nom après « Comment utiliser ».", risk: .low),
         .init(id: "help.offline", plugin: "local.help", title: "Plugins hors ligne",
-              aliases: ["quels plugins fonctionnent sans connexion", "plugins hors ligne", "plugins sans connexion"],
+              aliases: ["quels plugins fonctionnent sans connexion", "plugins hors ligne", "plugins sans connexion", "que peux tu faire sans reseau"],
               examples: ["Quels plugins fonctionnent sans connexion ?"],
-              usage: "Liste les plugins locaux réellement actifs, sans inventer un service distant.", risk: .low)
+              usage: "Liste les plugins locaux réellement actifs, sans inventer un service distant.", risk: .low),
+        .init(id: "help.why", plugin: "local.help", title: "Pourquoi indisponible",
+              aliases: ["pourquoi c est indisponible", "pourquoi indisponible"],
+              examples: ["Pourquoi c’est indisponible ?"],
+              usage: "Explique le prérequis réel : plugin coupé, mode sans réseau, lunettes ou autorisation.", risk: .low)
     ]
 
     private static let report: [EdithAction] = [
@@ -334,6 +346,13 @@ enum EdithRegistry {
         .init(id: "daily.route", plugin: "local.daily", title: "Itinéraire",
               aliases: ["guide moi a pied a mon rendez vous"],
               examples: ["Guide-moi à pied à mon rendez-vous"], usage: "Prend le lieu du calendrier, demande confirmation, puis ouvre Plans.", risk: .confirm),
+        .init(id: "daily.timer", plugin: "local.daily", title: "Minuteur nommé",
+              aliases: ["je confirme le minuteur"],
+              examples: ["Lance douze minutes pour les pâtes"], usage: "Propose un minuteur nommé, attend confirmation, puis crée une notification locale. Deux minuteurs peuvent coexister.", risk: .confirm),
+        .init(id: "daily.auto", plugin: "local.daily", title: "Automatisations",
+              aliases: ["liste les automatisations", "simule l automatisation", "je confirme l automatisation"],
+              examples: ["Quand je dis range ceci, fais lis l’écran puis retiens ce qui est sur ce bureau"],
+              usage: "Compile un plan local d’étapes déjà présentes, simule, puis active après confirmation. Aucun code téléchargé.", risk: .confirm),
         .init(id: "daily.pace", plugin: "local.daily", title: "Allure",
               aliases: ["donne mon allure tous les kilometres", "arrete l allure"],
               examples: ["Donne mon allure tous les kilomètres"], usage: "Suit la distance sur demande et exclut les pauses.", risk: .low)

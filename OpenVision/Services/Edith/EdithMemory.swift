@@ -22,6 +22,17 @@ private struct EdithMemoryArchive: Codable {
     var sightings: [EdithSighting] = []
     var objects: [EdithOwnedObject] = []
     var photoReminder: EdithPhotoReminder?
+    var photoReminders: [EdithPhotoReminder] = []
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        sightings = try box.decodeIfPresent([EdithSighting].self, forKey: .sightings) ?? []
+        objects = try box.decodeIfPresent([EdithOwnedObject].self, forKey: .objects) ?? []
+        photoReminder = try box.decodeIfPresent(EdithPhotoReminder.self, forKey: .photoReminder)
+        photoReminders = try box.decodeIfPresent([EdithPhotoReminder].self, forKey: .photoReminders) ?? []
+    }
 }
 
 struct EdithPhotoReminder: Codable {
@@ -47,6 +58,9 @@ final class EdithMemory: ObservableObject {
             try dir.setResourceValues(flags)
             if FileManager.default.fileExists(atPath: file.path) {
                 archive = try JSONDecoder().decode(EdithMemoryArchive.self, from: Data(contentsOf: file))
+                if archive.photoReminders.isEmpty, let one = archive.photoReminder {
+                    archive.photoReminders = [one]
+                }
             }
         } catch {
             locked = true
@@ -55,7 +69,8 @@ final class EdithMemory: ObservableObject {
 
     var sightings: [EdithSighting] { archive.sightings }
     var objects: [EdithOwnedObject] { archive.objects }
-    var photoReminder: EdithPhotoReminder? { archive.photoReminder }
+    var photoReminder: EdithPhotoReminder? { archive.photoReminders.first ?? archive.photoReminder }
+    var photoReminders: [EdithPhotoReminder] { archive.photoReminders }
 
     func rememberSighting(place: String, objects: [String], text: String, jpeg: Data?) throws {
         var next = archive
@@ -67,7 +82,7 @@ final class EdithMemory: ObservableObject {
     func lastAppearance(_ query: String) -> String {
         let needle = EdithDesk.normalize(query)
         guard !needle.isEmpty else { return "Précise l’objet à retrouver." }
-        let visual = archive.sightings.first { sighting in
+        let visual = archive.sightings.sorted { $0.date > $1.date }.first { sighting in
             let blob = EdithDesk.normalize((sighting.objects + [sighting.text, sighting.place]).joined(separator: " "))
             return needle.split(separator: " ").allSatisfy { blob.contains($0) }
         }
@@ -134,14 +149,58 @@ final class EdithMemory: ObservableObject {
 
     func saveReminder(text: String, jpeg: Data, date: Date) throws {
         var next = archive
-        next.photoReminder = EdithPhotoReminder(date: date, text: text, jpeg: jpeg)
+        let item = EdithPhotoReminder(date: date, text: text, jpeg: jpeg)
+        next.photoReminder = item
+        next.photoReminders.insert(item, at: 0)
+        if next.photoReminders.count > 12 { next.photoReminders = Array(next.photoReminders.prefix(12)) }
         try persist(next)
+    }
+
+    func reminder(matching query: String) -> EdithPhotoReminder? {
+        let key = EdithDesk.normalize(query)
+        if key.isEmpty { return photoReminder }
+        return photoReminders.first { EdithDesk.normalize($0.text).contains(key) } ?? photoReminder
+    }
+
+    static func inventoryObjects(labels: String, text: String) -> [String] {
+        var items = labels.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        for line in text.components(separatedBy: .newlines) {
+            let clean = line.trimmingCharacters(in: .whitespaces)
+            if (2...40).contains(clean.count), !items.contains(clean) { items.append(clean) }
+        }
+        return items
+    }
+
+    nonisolated static func salientJPEG(_ data: Data) -> Data {
+        let request = VNGenerateObjectnessBasedSaliencyImageRequest()
+        try? VNImageRequestHandler(data: data, options: [:]).perform([request])
+        guard let image = UIImage(data: data), let cg = image.cgImage,
+              let box = request.results?.first?.salientObjects?.first?.boundingBox else { return data }
+        let width = CGFloat(cg.width), height = CGFloat(cg.height)
+        let rect = CGRect(
+            x: max(0, box.minX * width),
+            y: max(0, (1 - box.maxY) * height),
+            width: min(width, box.width * width),
+            height: min(height, box.height * height)
+        ).integral
+        guard rect.width > 12, rect.height > 12, let cropped = cg.cropping(to: rect),
+              let jpeg = UIImage(cgImage: cropped).jpegData(compressionQuality: 0.86) else { return data }
+        return jpeg
     }
 
     func clearReminder() {
         var next = archive
         next.photoReminder = nil
+        next.photoReminders = []
         try? persist(next)
+    }
+
+    func spokenReminders() -> String {
+        let items = photoReminders
+        if items.isEmpty { return "Aucun rappel photo conservé." }
+        return "Rappels photo : " + items.prefix(6).map {
+            "\($0.text) le \($0.date.formatted(date: .numeric, time: .shortened))"
+        }.joined(separator: " ; ") + ". Dis « Montre la photo du rappel »."
     }
 
     private func persist(_ next: EdithMemoryArchive) throws {
