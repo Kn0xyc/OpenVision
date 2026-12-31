@@ -85,6 +85,7 @@ struct MainTabView: View {
                 }
                 .tag(Tab.settings)
         }
+        .overlay { EdithTranslationHost() }
         .tint(Theme.accent)
         .onReceive(NotificationCenter.default.publisher(for: .edithOpenTab)) { note in
             if let raw = note.object as? String, let tab = Tab(rawValue: raw) {

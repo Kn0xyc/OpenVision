@@ -1,8 +1,5 @@
 import Foundation
 import NaturalLanguage
-#if canImport(Translation)
-import Translation
-#endif
 
 @MainActor
 final class EdithTalk: ObservableObject {
@@ -114,19 +111,7 @@ final class EdithTalk: ObservableObject {
     }
 
     static func translate(_ text: String, from: String, to: String) async -> String {
-        #if canImport(Translation)
-        if #available(iOS 18.0, *) {
-            do {
-                let session = TranslationSession(installedSource: Locale.Language(identifier: from),
-                                                 target: Locale.Language(identifier: to))
-                let response = try await session.translate(String(text.prefix(400)))
-                return response.targetText
-            } catch {
-                return "Traduction hors ligne indisponible pour \(from) vers \(to). Installe les langues sur l’iPhone. Texte original conservé : \(String(text.prefix(180)))"
-            }
-        }
-        #endif
-        return "Traduction locale indisponible. Texte original : \(String(text.prefix(180)))"
+        await EdithTranslate.shared.translate(text, from: from, to: to)
     }
 
     private func languages(in key: String) -> [String] {

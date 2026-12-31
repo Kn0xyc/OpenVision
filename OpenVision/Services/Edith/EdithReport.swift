@@ -109,12 +109,14 @@ enum EdithReport {
         return lines.joined(separator: "\n")
     }
 
+    @MainActor
     static func pdfPages(_ report: String, images: [Data]) -> Int {
         guard let url = try? EdithDesk.pdf(redact(report), images: images),
               let doc = PDFDocument(url: url) else { return 0 }
         return doc.pageCount
     }
 
+    @MainActor
     static func writePDF(_ report: String, images: [Data]) -> (URL?, String) {
         let locked = UIApplication.shared.isProtectedDataAvailable == false
         do {

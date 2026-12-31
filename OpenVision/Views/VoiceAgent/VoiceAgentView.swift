@@ -166,7 +166,9 @@ struct VoiceAgentView: View {
                 .safeAreaInset(edge: .bottom) {
                     Button("Copier et ouvrir ChatGPT") {
                         UIPasteboard.general.string = viewModel.rapportEdith
-                        if let url = URL(string: "https://chatgpt.com/") { UIApplication.shared.open(url) }
+                        if let url = URL(string: "https://chatgpt.com/") {
+                            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                        }
                     }.buttonStyle(.borderedProminent).padding()
                 }
             }

@@ -140,7 +140,7 @@ extension VoiceAgentViewModel {
             EdithTalk.shared.pendingCall = nil
             let digits = number.filter { $0.isNumber || $0 == "+" }
             if let url = URL(string: "tel://\(digits)") {
-                UIApplication.shared.open(url)
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
                 speakResponse("Composeur ouvert pour \(number). Vérifie avant d’appeler.")
             } else {
                 speakResponse("Numéro inutilisable.")
@@ -255,7 +255,13 @@ extension VoiceAgentViewModel {
             return true
         }
         if key.contains("rappelle moi cette photo") || key.hasPrefix("a dix huit heures") || key.contains("rappelle moi cette photo") {
-            guard let image = lastFacts.last?.jpeg ?? (await detailedFrame()) else { speakResponse("Aucune photo à joindre."); return true }
+            let image: Data?
+            if let jpeg = lastFacts.last?.jpeg {
+                image = jpeg
+            } else {
+                image = await detailedFrame()
+            }
+            guard let image else { speakResponse("Aucune photo à joindre."); return true }
             let hour = key.contains("dix huit") || key.contains("18") ? 18 : Calendar.current.component(.hour, from: Date().addingTimeInterval(3600))
             var parts = Calendar.current.dateComponents([.year, .month, .day], from: Date())
             parts.hour = hour
@@ -1135,11 +1141,12 @@ extension VoiceAgentViewModel {
         guard let event = events.first(where: { Calendar.current.component(.hour, from: $0.startDate) == hour }) ?? events.first else {
             return "Aucun rendez-vous trouvé pour cette heure."
         }
-        let notes = EdithDesk.shared.matches(event.title).prefix(3)
+        let title = event.title ?? "sans titre"
+        let notes = EdithDesk.shared.matches(title).prefix(3)
         if notes.isEmpty {
-            return "Rendez-vous : \(event.title). Aucune note locale liée. Source : calendrier."
+            return "Rendez-vous : \(title). Aucune note locale liée. Source : calendrier."
         }
-        return "Rendez-vous : \(event.title). Points ouverts : " + notes.map { String($0.text.prefix(80)) }.joined(separator: " ; ") + ". Sources : calendrier et notes locales."
+        return "Rendez-vous : \(title). Points ouverts : " + notes.map { String($0.text.prefix(80)) }.joined(separator: " ; ") + ". Sources : calendrier et notes locales."
     }
 
     private func decisions() -> [String] {
@@ -1179,7 +1186,7 @@ extension VoiceAgentViewModel {
         }
         let encoded = place.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? place
         if let url = URL(string: "http://maps.apple.com/?daddr=\(encoded)&dirflg=w") {
-            UIApplication.shared.open(url)
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
             speakResponse("Plans ouvert vers \(place). Vérifie l’adresse.")
         }
     }

@@ -12,6 +12,7 @@ enum EdithPrivacy {
 
     static func blocked() -> Bool { offline }
 
+    @MainActor
     static func status() -> String {
         var parts: [String] = []
         parts.append(offline

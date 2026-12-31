@@ -119,7 +119,7 @@ struct EdithPanel: View {
                     if plugins.tesla { EdithActionList() } else { EdithPluginCatalogue() }
                 case .relay: EdithTools(model: model)
                 case .field:
-                    EdithField(model: model)
+                    EdithTerrainView(model: model)
                 case .voice:
                     Section("Voix et conversation") {
                         Text("Moteur sélectionné · " + settings.settings.ttsEngine.displayName)
@@ -149,7 +149,7 @@ struct EdithPanel: View {
             .navigationDestination(item: $model.shortcutID) { id in
                 List {
                     if let action = plugins.actions.first(where: { $0.id == id }), plugins.allowed(action) {
-                        Section("Commande demandée") { EdithActionRow(item: action) }
+                        requestedCommand(action)
                     } else { Text("Commande désactivée. Ouvre Plugins pour la configurer.") }
                 }.navigationTitle("Confirmation")
             }
@@ -174,6 +174,15 @@ struct EdithPanel: View {
                 Button("Supprimer", role: .destructive) { desk.remove(entry) }
                 Button("Annuler", role: .cancel) {}
             }
+        }
+    }
+
+    @ViewBuilder
+    private func requestedCommand(_ action: EdithShortcutPlugin) -> some View {
+        Section {
+            EdithActionRow(item: action)
+        } header: {
+            Text("Commande demandée")
         }
     }
 
@@ -510,7 +519,7 @@ struct EdithPanel: View {
 
 
 
-private struct EdithField: View {
+private struct EdithTerrainView: View {
     @ObservedObject var model: VoiceAgentViewModel
     @ObservedObject private var desk = EdithDesk.shared
     @State private var replacing = false

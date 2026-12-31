@@ -2,9 +2,6 @@ import Foundation
 import UIKit
 import Vision
 import NaturalLanguage
-#if canImport(Translation)
-import Translation
-#endif
 
 @MainActor
 final class EdithScan {
@@ -232,20 +229,14 @@ enum EdithField {
         if lang == .french || lang == nil {
             return "Étiquette déjà en français, ou langue incertaine. " + String(text.prefix(280))
         }
-        #if canImport(Translation)
-        if #available(iOS 18.0, *) {
-            do {
-                let source = Locale.Language(identifier: lang!.rawValue)
-                let target = Locale.Language(identifier: "fr")
-                let session = TranslationSession(installedSource: source, target: target)
-                let response = try await session.translate(String(text.prefix(400)))
-                return "Traduction locale : \(response.targetText). Original : \(String(text.prefix(160)))"
-            } catch {
-                return "Langue détectée : \(lang!.rawValue). Traduction hors ligne indisponible. Texte original : \(String(text.prefix(280)))"
+        let detected = lang?.rawValue ?? "inconnue"
+        if detected != "inconnue", detected != "fr" {
+            let translated = await EdithTalk.translate(text, from: detected, to: "fr")
+            if !translated.contains("indisponible") && !translated.contains("original") {
+                return "Traduction locale : \(translated). Original : \(String(text.prefix(160)))"
             }
         }
-        #endif
-        return "Langue détectée : \(lang?.rawValue ?? "inconnue"). Texte original : \(String(text.prefix(280)))"
+        return "Langue détectée : \(detected). Texte original : \(String(text.prefix(280)))"
     }
 
     static func zone(_ key: String, data: Data) async -> String {
