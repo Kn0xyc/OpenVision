@@ -210,6 +210,12 @@ final class EdithDesk: ObservableObject {
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: " ")
     }
 
+    nonisolated static func spelled(_ text: String) -> String {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return "Rien à épeler." }
+        return clean.prefix(48).map(String.init).joined(separator: " ")
+    }
+
     nonisolated static func speakable(_ text: String) -> String {
         var value = EdithReport.redact(text)
         value = value.replacingOccurrences(of: #"```[\s\S]*?```"#, with: " ", options: .regularExpression)

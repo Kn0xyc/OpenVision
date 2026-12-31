@@ -583,6 +583,15 @@ final class EdithContinuiteTests: XCTestCase {
         XCTAssertFalse(acronym.contains("envoyé"))
     }
 
+    func testInferenceFailureAndSpellingStayHonest() {
+        let failed = Data(#"{"choices":[{"finish_reason":"error","message":{"content":"panne"}}]}"#.utf8)
+        XCTAssertNotNil(CloudChat.inferenceFailure(from: failed))
+        let ok = Data(#"{"choices":[{"finish_reason":"stop","message":{"content":"Le voyant est vert."}}]}"#.utf8)
+        XCTAssertNil(CloudChat.inferenceFailure(from: ok))
+        XCTAssertTrue(EdithDesk.spelled("AB12").contains("A B 1 2"))
+        XCTAssertTrue(EdithDesk.spelled("").contains("Rien"))
+    }
+
     func testReasoningUsesActualTurns() {
         let empty = EdithCatalog.shared.discussReasoning([])
         XCTAssertTrue(empty.contains("invente"))

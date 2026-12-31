@@ -73,6 +73,7 @@ enum CloudChat {
                 NSLog("[%@] request failed: %@", label, detail)
                 throw CloudChatError.api(label, detail)
             }
+            if let failure = inferenceFailure(from: data) { throw CloudChatError.api(label, failure) }
             guard let message = firstMessage(from: data) else { throw CloudChatError.emptyReply(label) }
 
             // Tool calls → execute (web_search or a native tool), feed results back, loop.
@@ -163,6 +164,21 @@ enum CloudChat {
     }
 
     /// The full assistant message dict (content and/or tool_calls) from a Chat Completions response.
+    nonisolated static func inferenceFailure(from data: Data) -> String? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let choices = obj["choices"] as? [[String: Any]],
+              let choice = choices.first else { return nil }
+        let reason = (choice["finish_reason"] as? String ?? "").lowercased()
+        if reason == "error" || reason.contains("error") {
+            return "Le service a signalé une panne. Ce n’est pas une réponse valide."
+        }
+        let content = ((choice["message"] as? [String: Any])?["content"] as? String ?? "").lowercased()
+        if content.contains("internal server error") || content.contains("inference failed") || content.contains("model unavailable") {
+            return "Le contenu décrit une panne. Ce n’est pas une réponse valide."
+        }
+        return nil
+    }
+
     nonisolated static func firstMessage(from data: Data) -> [String: Any]? {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = obj["choices"] as? [[String: Any]],

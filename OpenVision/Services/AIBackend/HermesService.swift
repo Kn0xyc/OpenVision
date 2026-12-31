@@ -65,7 +65,7 @@ final class HermesService: ObservableObject {
             request.httpBody = body
             request.timeoutInterval = Self.requestTimeout
             if UserDefaults.standard.bool(forKey: "edith.offline") { throw URLError(.notConnectedToInternet) }
-            return try await URLSession.shared.data(for: request)
+            return try await HermesService.lockedSession.data(for: request)
         }
     }
 
@@ -114,7 +114,7 @@ final class HermesService: ObservableObject {
             // No transient retry: a dropped connection mid-run may still have run the agent's
             // tools, and repeating the turn could repeat what they did.
             if UserDefaults.standard.bool(forKey: "edith.offline") { throw URLError(.notConnectedToInternet) }
-            return try await URLSession.shared.data(for: request)
+            return try await HermesService.lockedSession.data(for: request)
         }
         let spoken = ChatGPTSubscription.capForSpeech(reply)
         ConversationContext.shared.record(user: text, assistant: spoken)
@@ -134,7 +134,7 @@ final class HermesService: ObservableObject {
         authorize(&request, key: apiKey, sessionKey: nil)
         request.timeoutInterval = 15
         if UserDefaults.standard.bool(forKey: "edith.offline") { throw HermesError.server(EdithPrivacy.refuseRemote("Hermes")) }
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await lockedSession.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 || status == 403 { throw HermesError.unauthorized }
         guard (200...299).contains(status) else {
@@ -156,7 +156,7 @@ final class HermesService: ObservableObject {
     static func checkAppSignIn(base: URL) async throws {
         var request = URLRequest(url: base.appendingPathComponent("api/status"))
         request.timeoutInterval = 15
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await lockedSession.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw HermesError.notHermes
@@ -234,9 +234,22 @@ final class HermesService: ObservableObject {
     }
 
     /// Stable per install, so Hermes' memory sees one ongoing "OpenVision" channel.
+    /// The first identifier is kept. A later nil does not mint a new UUID.
     static var sessionKey: String {
-        "openvision:glasses:" + (UIDevice.current.identifierForVendor?.uuidString.lowercased() ?? "device")
+        let defaults = UserDefaults.standard
+        if let saved = defaults.string(forKey: "edith.session.install"), !saved.isEmpty {
+            return "openvision:glasses:" + saved
+        }
+        if let vendor = UIDevice.current.identifierForVendor?.uuidString.lowercased(), !vendor.isEmpty {
+            defaults.set(vendor, forKey: "edith.session.install")
+            return "openvision:glasses:" + vendor
+        }
+        return "openvision:glasses:device"
     }
+
+    static let lockedSession: URLSession = {
+        URLSession(configuration: .ephemeral, delegate: HermesNoRedirect.shared, delegateQueue: nil)
+    }()
 
     /// Fallback for a Hermes gateway without the "voice-live" surface: prompt.submit has no
     /// system prompt, so the voice instructions ride along with each prompt instead.
@@ -264,5 +277,13 @@ final class HermesService: ObservableObject {
             case .server(let detail): return "Hermes: \(detail)"
             }
         }
+    }
+}
+
+private final class HermesNoRedirect: NSObject, URLSessionTaskDelegate {
+    static let shared = HermesNoRedirect()
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }

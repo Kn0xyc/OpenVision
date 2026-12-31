@@ -1109,7 +1109,7 @@ final class VoiceAgentViewModel: ObservableObject {
         if let first = facts.first, !first.quality.usable, !followUp {
             let local = EdithReport.local(objective: demande, facts: facts, includePhotos: true)
             setReport(local, images: facts.map(\.jpeg))
-            speakResponse(first.quality.advice + " Je conserve les faits déjà lisibles. Dis « Ajoute un autre angle » pour une seule reprise.")
+            speakResponse(first.quality.advice + " Je conserve les faits déjà lisibles. Dis « Ajoute un autre angle » pour une seule reprise, ou utilise une photo de l’iPhone, Photos, une capture d’écran ou un fichier partagé.")
             return
         }
         let local = EdithReport.local(objective: demande, facts: facts, includePhotos: reportWithPhotos)
@@ -3459,6 +3459,10 @@ extension VoiceAgentViewModel {
         }
         if ["repete", "repete ca", "tu peux repeter"].contains(key) {
             speakResponse(lastSpeech.isEmpty ? "Rien à répéter." : lastSpeech)
+            return true
+        }
+        if ["epelle", "epelle ca", "tu peux epeler"].contains(key) {
+            speakResponse(EdithDesk.spelled(lastSpeech.isEmpty ? EdithDesk.shared.lastRead : lastSpeech))
             return true
         }
         if ["continue", "continue la lecture"].contains(key) {

@@ -53,7 +53,7 @@ final class CloudTTSService: ObservableObject {
             let speed = UserDefaults.standard.object(forKey: "edith.piperSpeed") as? Double ?? 1.0
             let body: [String: Any] = ["text": text, "speed": min(1.18, max(0.82, speed))]
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
-            return try await URLSession.shared.data(for: req)
+            return try await HermesService.lockedSession.data(for: req)
         }
     ))
 
@@ -304,7 +304,12 @@ final class CloudTTSService: ObservableObject {
                 lastFailure = message
                 return nil
             }
-            return try Self.decodeWAV(data)
+            let buffer = try Self.decodeWAV(data)
+            if provider.name == "Édith", let buffer, !Self.acceptsPiper(buffer) {
+                lastFailure = "WAV Piper hors contrat."
+                return nil
+            }
+            return buffer
         } catch {
             // stop() cancels in-flight requests; URLSession reports that as URLError(.cancelled),
             // not CancellationError. That's a barge-in, not a failure, and recording it would
@@ -319,6 +324,10 @@ final class CloudTTSService: ObservableObject {
     }
 
     /// WAV bytes → a float PCM buffer in the file's own format (24 kHz mono from both providers).
+    nonisolated static func acceptsPiper(_ buffer: AVAudioPCMBuffer) -> Bool {
+        buffer.format.channelCount == 1 && abs(buffer.format.sampleRate - 22050) < 1
+    }
+
     nonisolated static func decodeWAV(_ data: Data) throws -> AVAudioPCMBuffer? {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("cloud-tts-\(UUID().uuidString).wav")
         try data.write(to: url)
